@@ -251,6 +251,7 @@ export class FolderNodesSettingTab extends PluginSettingTab {
     button.type = "button";
     button.addEventListener("click", () => this.selectTab(id, button.ownerDocument.activeElement === button));
     button.addEventListener("keydown", (event) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const currentIndex = TABS.indexOf(id);
       let targetIndex: number | null = null;
       const isRtl = getComputedStyle(container).direction === "rtl";

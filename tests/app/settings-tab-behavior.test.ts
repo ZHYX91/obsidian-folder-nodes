@@ -238,6 +238,28 @@ describe("imperative settings edit state", () => {
     } finally { tab.containerEl.remove(); setLanguage("en"); }
   });
 
+  it("leaves modified and previously handled navigation keys to the host", () => {
+    const { tab } = fixture();
+    tab.display();
+    document.body.append(tab.containerEl);
+    const button = tab.containerEl.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')!;
+    button.focus();
+    try {
+      for (const modifier of ["altKey", "ctrlKey", "metaKey", "shiftKey"] as const) {
+        const event = new KeyboardEvent("keydown", { key: "ArrowRight", [modifier]: true, bubbles: true, cancelable: true });
+        button.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+      const handled = new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true });
+      handled.preventDefault();
+      button.dispatchEvent(handled);
+      expect(document.activeElement).toBe(button);
+      expect(button.getAttribute("aria-selected")).toBe("true");
+    } finally {
+      tab.containerEl.remove();
+    }
+  });
+
   it("connects every settings tab to a mounted panel before and after keyboard navigation", () => {
     const { tab } = fixture();
     tab.display();
