@@ -14,9 +14,13 @@ import type { VaultEventKind } from "./vault-operation-coordinator";
 type Undo = () => Promise<void>;
 
 export interface OpenMarkdownTarget {
+  readonly reading: boolean;
+  readonly currentSource: () => string;
+  readonly refreshReading?: (source: string) => void;
   readonly editor: Editor;
   readonly file: TFile;
   readonly leaf: WorkspaceLeaf;
+  readonly view: WorkspaceLeaf["view"];
   readonly requestSave: () => void;
 }
 
@@ -274,7 +278,7 @@ export class NodeMerge {
         return view.file?.path === path && view.editor !== undefined;
       });
       if (editors.length !== 1 || editors[0] !== binding.editor.leaf
-        || !this.host.isSameOpenMarkdownTarget(binding.editor, binding.file, path) || binding.editor.editor.getValue() !== expected) {
+        || !this.host.isSameOpenMarkdownTarget(binding.editor, binding.file, path) || binding.editor.currentSource() !== expected) {
         throw new Error(`Merge rank editor changed: ${path}`);
       }
     }
@@ -301,6 +305,11 @@ export class NodeMerge {
   private async assertMergeRankSnapshot(binding: MergeRankBinding, path: string, expected: string): Promise<void> {
     this.assertMergeRankBinding(binding, path, expected);
     if (binding.editor === null) await this.assertClosedMergeNoteSnapshot(binding.file, path, "target", expected);
+    else if (binding.editor.reading) {
+      const saved = await this.app.vault.read(binding.file);
+      this.assertMergeRankBinding(binding, path, expected);
+      if (saved !== expected) throw new Error(`Merge rank source changed: ${path}`);
+    }
   }
 
   private async readClosedMergeNote(
