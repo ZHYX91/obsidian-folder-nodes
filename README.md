@@ -36,7 +36,7 @@ Obsidian’s native Move and Delete act on the selected file or folder. From a n
 
 ### Copy links from the album
 
-In the album, **Album sorting** sets the order. **Copy all image links** copies links to every image in that order, including later pages. Under **General → Content view**, choose embeds or regular links and whether to leave blank lines between them.
+In the album, **Album sorting** sets the order. **Copy all image links** copies links to every image in that order, including later pages. Under **General → Content view**, choose embeds or regular links and whether to leave blank lines between them. By default, each image is copied as an embed on its own line, with no blank lines. Images inside subfolders are excluded.
 
 ### Before merging nodes
 
@@ -80,7 +80,7 @@ This example shows naming and alias settings. The current page also includes **C
 
 ## Features
 
-- **Create from selected text.** The selection becomes a child note and is replaced by a link. The name and destination are shown for confirmation by default; a selection spanning several table cells cannot be moved.
+- **Create from selected text.** For example, if you confirm the name `Trip`, the selected text becomes the body of `Trip/Trip.md` under the chosen parent. A link to that note takes its place in the original note. The name and destination are shown for confirmation by default; a selection spanning several table cells cannot be moved.
 - **Create from a missing link.** Enable this in **Selection & naming** to create `a/a.md` when you open an unresolved `[[a]]` in a managed folder. It is off by default. Chrono Notes can handle matching periodic links.
 - **Browse files and references.** Node contents groups child nodes, the album, and files. GIFs use still thumbnails; video and audio never receive inline playback controls. In Node Graph, **Show links** overlays references on the folder hierarchy.
 - **Hide or exclude.** Hidden subtrees still appear in Obsidian Search and Quick Switcher. The Root eye reveals them for this session. Unmanaged paths remain accessible and are excluded from structural actions.

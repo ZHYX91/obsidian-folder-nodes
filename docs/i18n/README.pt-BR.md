@@ -22,9 +22,9 @@ No computador, arraste os cartões em **Conteúdo do nó** para reordenar os nó
 
 No grafo 2D do computador, use **Reorganizar nós** para reordenar os filhos de um nó com ordenação manual. Para mover um nó para outra pasta, ative **Grafo de nós → Permitir arrastar para alterar a hierarquia dos nós** (desativado por padrão), solte-o no centro do novo nó pai e confirme o destino. Grafos 3D e grafos grandes em Canvas servem apenas para navegação.
 
-Use **Ordenação do álbum** para ordenar o álbum. **Copiar todos os links das imagens** copia os links de todas as imagens nessa ordem, inclusive das páginas seguintes. Em **Geral → Visualização de conteúdo**, escolha entre imagens incorporadas ou links comuns, com ou sem linhas em branco entre eles.
+Use **Ordenação do álbum** para ordenar o álbum. **Copiar todos os links das imagens** copia os links de todas as imagens nessa ordem, inclusive das páginas seguintes. Em **Geral → Visualização de conteúdo**, escolha entre imagens incorporadas ou links comuns, com ou sem linhas em branco entre eles. Por padrão, cada imagem é copiada como uma incorporação em sua própria linha, sem linhas em branco entre elas. Imagens em subpastas ficam de fora.
 
-Ao criar um nó a partir de texto selecionado, é possível conferir nome, local e aliases. Links internos que ainda não existem também podem criar nós na área gerenciada. Seleções que atravessam várias células de uma tabela Markdown são recusadas para evitar danos à tabela.
+Ao criar um nó a partir de texto selecionado, é possível conferir nome, local e aliases. Links internos que ainda não existem também podem criar nós na área gerenciada. Seleções que atravessam várias células de uma tabela Markdown são recusadas para evitar danos à tabela. Por exemplo, ao confirmar o nome `Trip`, o texto selecionado passa a ser o conteúdo de `Trip/Trip.md` no local escolhido. Na nota original, o texto é substituído por um link para a nova nota.
 
 O conteúdo do nó mostra o caminho atual e explica os estados vazio, oculto, não gerenciado ou incompleto. Os botões disponíveis abrem um nó pai válido, as regras de gerenciamento ou a verificação somente leitura, ou mostram nós ocultos durante a sessão. Nos gráficos Canvas, as setas vão ao nó mais próximo naquela direção da tela; Home e End selecionam o primeiro e o último nó visível.
 
