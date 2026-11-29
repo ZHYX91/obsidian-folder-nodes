@@ -2,6 +2,8 @@
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md)
 
+Folder Nodes une una carpeta de Obsidian con una nota Markdown del mismo nombre. Por ejemplo, la carpeta A y la nota A/A.md forman un nodo completo. Si falta una parte, aparecerá «Incompleto»: el complemento no crea ni mueve archivos por su cuenta.
+
 Esta es una guía breve de uso y precauciones. Los casos avanzados se explican en las guías completas en [inglés](../../README.md) y [chino simplificado](README.zh-CN.md).
 
 ## Instalación
@@ -12,12 +14,15 @@ También puedes colocar `main.js`, `manifest.json` y `styles.css` de la misma ve
 
 ## Uso
 
-1. Haz una copia de seguridad del almacén y revisa los apartados «General» y «Administración» de Folder Nodes.
+1. Usa «Nuevo nodo» para crear la carpeta y la nota juntas. Haz clic en el nombre de la carpeta para abrir su nota. En «Contenido del nodo» puedes ver los nodos hijos, las fotos, los vídeos y otros archivos.
 2. Comprueba que dentro de A exista A/A.md. Si falta algo, créalo cuando lo necesites o marca el elemento como «No administrado».
-3. Usa «Nuevo nodo» para crear la carpeta y la nota juntas. Haz clic en el nombre de la carpeta para abrir su nota. En «Contenido del nodo» puedes ver los nodos hijos, las fotos, los vídeos y otros archivos.
-4. Abre el gráfico de nodos. «Global» enseña todos los nodos administrados, «Subárbol» enseña un nodo y sus descendientes, y «Local» muestra su entorno. Puedes cambiar entre 2D y 3D y activar los enlaces entre notas.
+3. Abre el gráfico de nodos. «Global» enseña todos los nodos administrados, «Subárbol» enseña un nodo y sus descendientes, y «Local» muestra su entorno. Puedes cambiar entre 2D y 3D y activar los enlaces entre notas.
 
 En el escritorio, arrastra las tarjetas de **Contenido del nodo** para ordenar los nodos que comparten un mismo padre. Para cambiar de padre, suelta el nodo sobre la carpeta de destino en el explorador de archivos. Para colocarlo justo antes o después de otro nodo, activa el orden manual de los hijos en el padre. En Android puedes mover y ordenar los nodos desde el menú.
+
+En el grafo 2D de escritorio, usa **Reorganizar nodos** para reordenar los hijos de un nodo con orden manual. Para mover un nodo a otra carpeta, activa **Gráfico de nodos → Permitir arrastrar para cambiar la jerarquía de nodos** (desactivado por defecto), suéltalo en el centro del nuevo padre y confirma el destino. Los grafos 3D y los grafos grandes en Canvas solo permiten navegar.
+
+Usa **Orden del álbum** para ordenar el álbum. **Copiar todos los enlaces de imágenes** copia en ese orden los enlaces de todas las imágenes, incluidas las de las páginas siguientes. En **General → Vista de contenido** puedes elegir imágenes incrustadas o enlaces normales, con o sin líneas en blanco entre ellos.
 
 Al crear un nodo desde texto seleccionado, revisa su nombre, ubicación y alias. También puedes crear nodos desde enlaces internos que aún no existen en la zona administrada. Las selecciones que cruzan varias celdas de una tabla Markdown se rechazan para proteger la tabla.
 
@@ -46,8 +51,6 @@ Este ejemplo muestra los ajustes de nombres y alias. La página actual también 
 ![Ejemplo de ajustes de selección y nombres](https://raw.githubusercontent.com/ZHYX91/obsidian-folder-nodes/main/docs/assets/folder-nodes-creation-en.png)
 
 ## Funciones
-
-Folder Nodes une una carpeta de Obsidian con una nota Markdown del mismo nombre. Por ejemplo, la carpeta A y la nota A/A.md forman un nodo completo. Si falta una parte, aparecerá «Incompleto»: el complemento no crea ni mueve archivos por su cuenta.
 
 Seguirás usando el explorador de archivos normal de Obsidian. Se añaden una barra lateral para ver el contenido de los nodos, el gráfico de nodos, iconos y la ordenación manual de nodos del mismo nivel.
 
