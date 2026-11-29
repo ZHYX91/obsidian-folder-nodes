@@ -12,19 +12,11 @@ Open **Settings → Community plugins → Browse**, search for **Folder Nodes**,
 
 ### Manual installation
 
-Download the versioned `folder-nodes-<version>.zip` from the [latest release](https://github.com/ZHYX91/obsidian-folder-nodes/releases/latest) and extract its `folder-nodes` directory into `Vault/.obsidian/plugins/`. You can also install the three loose files below.
-
-Download one matching release and place these three files in `Vault/.obsidian/plugins/folder-nodes/`:
-
-- `main.js`
-- `manifest.json`
-- `styles.css`
-
-Reload Obsidian and enable Folder Nodes. Do not mix runtime files from different releases.
+Download `folder-nodes-<version>.zip` from the [latest release](https://github.com/ZHYX91/obsidian-folder-nodes/releases/latest). Extract the included `folder-nodes` directory into `Vault/.obsidian/plugins/`. Alternatively, put `main.js`, `manifest.json`, and `styles.css` from one release into `Vault/.obsidian/plugins/folder-nodes/`. Reload Obsidian and enable Folder Nodes.
 
 ### Upgrade
 
-Keep `Vault/.obsidian/plugins/folder-nodes/data.json` when it exists. Replace only the three runtime files above unless you intentionally want to reset plugin preferences and unmanaged rules.
+When upgrading, replace only those three files. Keep `data.json` to preserve your preferences and unmanaged rules.
 
 ## Usage
 
@@ -34,28 +26,23 @@ Keep `Vault/.obsidian/plugins/folder-nodes/data.json` when it exists. Replace on
 2. Click the folder name to open its note. Open **Node contents** to browse its children, pictures, and files.
 3. Existing folders without a matching note (and notes without a matching folder) appear as **Incomplete**. Complete the pairs you want to manage or mark them **Unmanaged** to leave them alone.
 
-### More actions and safeguards
+### Move and reorder nodes
 
-1. Use **Create Folder Node from selection** to turn selected text into a child node. With **Create folder nodes when opening missing links** enabled in **Selection & naming**, opening an unresolved `[[a]]` or `[[a|b]]` link can also create a complete Folder Node.
-2. Open **Node contents** to browse the current node's children, media, and files. Right-click, More, or Shift+F10/Menu opens the same actions.
-3. Open **Node Graph** to browse the hierarchy: Global covers the Vault, Subtree anchors one node, and Local adds its parent. Expand branches, search, switch between 2D/3D, or enable **Show links** to overlay references.
-4. On desktop, drag cards in **Node Contents** to reorder nodes under the same parent. In **File Explorer**, you can also move a node by dropping it on the destination folder. Exact placement before or after a sibling requires **Manual** child order on the parent. On Android, use the native folder move or **Move / Move up / Move down**.
-5. Native Move/Delete operates on the selected file or folder; a native rename of a complete node's folder or Node Note also synchronizes the other half when unambiguous. Commands labelled **containing node** explicitly act on the whole Folder Node. Check the target before moving or deleting.
-6. **Organize incomplete nodes** and **Migrate Folder Nodes properties** always preview the paths before confirmation; **Check Folder Nodes health** is read-only. Cancel if the proposed scope differs from your intention.
+On desktop, drag **Node contents** cards to reorder children of the same parent. For a precise position before or after another child, set the parent’s child order to **Manual**. You can move a node to another folder in **File Explorer**. On Android, use the native folder move or the **Move**, **Move up**, and **Move down** menu actions.
 
 On desktop, choose **Rearrange nodes** in a 2D graph to reorder nodes under a parent with manual ordering. To move a node into another folder, enable **Node Graph → Allow drag-and-drop to change node hierarchy** (off by default), drop it in the center of the new parent, and confirm the destination. 3D and large Canvas graphs are for browsing.
 
+Obsidian’s native Move and Delete act on the selected file or folder. From a note tab, choose a command labeled **containing node** to act on the whole folder. Renaming either half of a complete node also renames its partner when the pair is unambiguous.
+
+### Copy links from the album
+
 In the album, **Album sorting** sets the order. **Copy all image links** copies links to every image in that order, including later pages. Under **General → Content view**, choose embeds or regular links and whether to leave blank lines between them.
-
-Node Contents shows the current path and explains empty, hidden, unmanaged, or incomplete states. Use the available buttons to open a valid parent, review management rules, run read-only Health, or reveal hidden nodes for this session. In Canvas graphs, arrow keys move toward the nearest node in that screen direction; Home and End select the first and last visible nodes.
-
-If creation fails after a note was created, cleanup removes only files it can still prove are unchanged and owned by that operation. An opened or edited note is kept. The error lists the remaining paths and reason: save and review those files before removing anything manually.
 
 ### Before merging nodes
 
 Save and close every tab editing the **source and target Node Notes and the Markdown descendants being moved** before starting **Merge node**. The merge moves children into the target folder, appends the source note's body to the target note, and then removes the source folder according to Obsidian's deletion setting.
 
-The merge checks supported relative Markdown links such as `../Reference.md` before writing. It refuses links whose targets would change, unsupported relative reference definitions (including a destination on the next line), and other ambiguous destinations. It does not rewrite relative links. Resolve the reported links before retrying, keep a recoverable copy of important notes, and check links and attachments after a successful merge. If an editor opens, checked notes change, or the plugin unloads before source removal, the operation stops and attempts to roll back its own changes while preserving user edits.
+Before writing, Folder Nodes checks relative Markdown links such as `../Reference.md`. If a target would change or a link is ambiguous, fix the reported link before retrying. Keep a recoverable copy and check links and attachments afterward. If the merge stops, Folder Nodes tries to undo its own changes. Save your edits and review any paths named in the error.
 
 ## Screenshots
 
@@ -93,18 +80,11 @@ This example shows naming and alias settings. The current page also includes **C
 
 ## Features
 
-- **Folder-based nodes.** Create, rename, move, merge, reorder, and delete complete Folder Nodes while keeping Obsidian's native New note and New folder actions available.
-- **Clear incomplete states.** A folder without its same-named note, or a Markdown note without its matching folder, stays visible as **Incomplete** until you complete it or mark it unmanaged.
-- **File Explorer integration.** Click a complete node's folder name to open its Node Note. The Root eye temporarily reveals nodes hidden by Folder Nodes for the current session. Name mode leaves Obsidian's native sibling order alone; Manual mode uses the sibling order you choose.
-- **Node Contents sidebar.** Browse child nodes, a static media album, and ordinary files in separate paged sections. GIFs use still thumbnails; video and audio never receive inline playback controls.
-- **Node Graph.** Structure is always the hierarchy. An optional **Show links** switch overlays resolved links between Node Notes without changing the structural layout.
-- **Create from selected text.** Choose **Create Folder Node from selection** to create a child node, write the selected text into the new note, and replace the selection with a link. Links follow Obsidian’s global link-format settings. **Confirm before creating** defaults on and can be turned off in Selection & naming. Table-cell selections are handled safely; cross-cell selections are rejected before writing.
-- **Create folder nodes when opening missing links.** Off by default. Opening a missing link in managed scope creates a folder and its same-named note. Editing the link text creates nothing. Matching periodic links are handled by Chrono Notes when its link creation is enabled. In managed scope, opening an unresolved `[[a]]` creates the complete `a/a.md` node; an explicit nested link path can also create missing ancestor nodes. With aliases enabled, `[[a|b]]` writes `b` to `aliases`. Unsafe or unmanaged targets keep Obsidian's native behavior.
-- **Node icons.** Read one Obsidian `icon` Text/List as ordered image, Lucide, glyph, emoji, or `color:` candidates, with optional ancestor inheritance.
-- **Hidden subtrees.** A node can store `hidden=true`. Folder Nodes then hides that subtree only in File Explorer, Node Contents, and Folder Nodes Graph; Obsidian Search, Quick Switcher, backlinks, native Graph, links, and direct file access still work.
-- **Unmanaged boundaries.** Exact paths and name-start rules let you exclude Markdown files or whole folder subtrees from Folder Nodes management without hiding them.
-- **Preview-first maintenance.** Bulk organization and legacy-property migration show what will change before writing. Conflicts or ambiguous input stop the operation instead of guessing.
-- **Local-only operation.** Folder Nodes does not upload Vault content or make network requests.
+- **Create from selected text.** The selection becomes a child note and is replaced by a link. The name and destination are shown for confirmation by default; a selection spanning several table cells cannot be moved.
+- **Create from a missing link.** Enable this in **Selection & naming** to create `a/a.md` when you open an unresolved `[[a]]` in a managed folder. It is off by default. Chrono Notes can handle matching periodic links.
+- **Browse files and references.** Node contents groups child nodes, the album, and files. GIFs use still thumbnails; video and audio never receive inline playback controls. In Node Graph, **Show links** overlays references on the folder hierarchy.
+- **Hide or exclude.** Hidden subtrees still appear in Obsidian Search and Quick Switcher. The Root eye reveals them for this session. Unmanaged paths remain accessible and are excluded from structural actions.
+- **Check and repair.** The health check is read-only. Organizing incomplete nodes or migrating old properties previews the affected paths before you confirm.
 
 ## Requirements and compatibility
 
