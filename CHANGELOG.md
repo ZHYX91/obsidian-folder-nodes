@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.1 - 2026-11-30
+
+- Keep revealed contents and album pages when switching between notes in the same folder. Preserve keyboard focus during refresh and keep thumbnails clickable while previews load.
+- Apply ordering and structural property changes against the current Reading pane, preserving note text and rolling back earlier writes if a later step fails and the saved content still matches.
+- Leave modified tab-navigation shortcuts available to Obsidian in settings.
+- Explain graph rearrangement, selection-based node creation and album copy options in all twelve guides.
+
+[Compare 0.14.0 and 0.14.1](https://github.com/ZHYX91/obsidian-folder-nodes/compare/0.14.0...0.14.1)
+
 ## 0.14.0 - 2026-11-27
 
 - Rearrange nodes in the desktop 2D card graph. Reorder siblings under a parent that uses Manual child order. To move a node under a different parent, enable the separate setting in Node Graph and review the proposed path before confirming. The setting defaults to off.
