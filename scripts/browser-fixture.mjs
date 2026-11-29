@@ -1,11 +1,39 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function waitForFixturePage({ readPortFile, listPages, url, assertRunning, wait = pause, timeoutMs = 45_000 }) {
+  const deadline = Date.now() + timeoutMs;
+  let lastObservation = "waiting for DevToolsActivePort";
+  do {
+    assertRunning();
+    try {
+      const [port, endpoint] = (await readPortFile()).split(/\r?\n/u);
+      if (/^[1-9]\d{0,4}$/u.test(port) && Number(port) <= 65535
+        && /^\/devtools\/browser\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu.test(endpoint)) {
+        const pages = await listPages(port);
+        const page = pages.find((entry) => entry.type === "page" && entry.url === url && entry.webSocketDebuggerUrl);
+        if (page) return page;
+        lastObservation = "fixture page has not appeared";
+      } else {
+        lastObservation = "DevToolsActivePort is incomplete";
+      }
+    } catch (error) {
+      lastObservation = String(error.cause ?? error);
+    }
+    if (Date.now() < deadline) await wait(100);
+  } while (Date.now() < deadline);
+  assertRunning();
+  throw new Error("Chromium did not expose the fixture page before the startup deadline: " + lastObservation);
+}
 
 export async function withBrowserFixture({ entry, stylesheet, fixtureStyles = "", ready }, run) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,7 +53,6 @@ export async function withBrowserFixture({ entry, stylesheet, fixtureStyles = ""
   window.addEventListener("unhandledrejection", (event) => { window.folderNodesFixtureError ??= String(event.reason); });
 </script><script>${bundle.outputFiles[0].text}</script>`);
   });
-  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let profile;
   let child;
   let childClosed;
@@ -61,14 +88,20 @@ export async function withBrowserFixture({ entry, stylesheet, fixtureStyles = ""
     child.once("error", (error) => { launchError = error; });
     child.stdout.resume();
     child.stderr.on("data", (chunk) => { stderr = (stderr + String(chunk)).slice(-8_192); });
-    const deadline = Date.now() + 15_000;
     const portFile = path.join(profile, "DevToolsActivePort");
-    while (!existsSync(portFile) && Date.now() < deadline && !closed && !launchError) await pause(50);
-    assert.ok(existsSync(portFile), `Owned Chromium debugging endpoint did not become ready: ${String(launchError ?? (closed ? "process exited" : "timeout"))}\n${stderr.trim()}`);
-    const port = Number(readFileSync(portFile, "utf8").split("\n")[0]);
-    const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(5_000) })).json();
-    const tab = tabs.find((entry) => entry.type === "page" && entry.url === `http://127.0.0.1:${endpoint.port}/`);
-    assert.ok(tab, "Owned test page not found");
+    const tab = await waitForFixturePage({
+      url: `http://127.0.0.1:${endpoint.port}/`,
+      readPortFile: () => readFile(portFile, "utf8"),
+      listPages: async (port) => {
+        const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2_000) });
+        if (!response.ok) throw new Error("Chromium page list returned HTTP " + response.status);
+        return response.json();
+      },
+      assertRunning: () => {
+        if (launchError) throw launchError;
+        if (closed) throw new Error("Chromium exited before opening the fixture page. " + stderr.trim());
+      },
+    }).catch((error) => { throw new Error(`Browser startup failed for ${entry}: ${error.message}\n${stderr.trim()}`, { cause: error }); });
     socket = new WebSocket(tab.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Owned Chromium socket did not open")), 5_000);

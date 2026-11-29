@@ -2120,6 +2120,92 @@ describe("NodeService structural safety", () => {
     expect(requestSave).toHaveBeenCalledOnce();
   });
 
+  it.each(["synchronized", "awaiting-reload", "unsaved", "mode-switch"] as const)("guards a %s Reading pane while changing ordering", async (scenario) => {
+    const fake = new FakeObsidian();
+    fake.addFolder("Parent");
+    const source = "# Current document";
+    const note = fake.addFile("Parent/Parent.md", source);
+    const open = markdownEditorLeaf(note, "# Retired editor");
+    let mode = "preview";
+    let displayed = source;
+    const refresh = vi.fn((text: string) => { displayed = text; });
+    Object.assign(open.leaf.view, {
+      getMode: () => mode,
+      getViewData: () => scenario === "unsaved" ? source + " unsaved" : scenario === "awaiting-reload" ? displayed : fake.contents.get(note.path),
+      setViewData: refresh,
+    });
+    fake.app.workspace.getLeavesOfType = () => [open.leaf] as never;
+    const process = fake.app.vault.process.bind(fake.app.vault);
+    fake.app.vault.process = (file, update) => {
+      if (scenario === "mode-switch") mode = "source";
+      return process(file, update);
+    };
+    const change = service(fake).setChildOrderMode("Parent", "manual");
+    if (scenario === "synchronized" || scenario === "awaiting-reload") {
+      await change;
+      expect(fake.contents.get(note.path)).toContain(source);
+      expect(fake.contents.get(note.path)).toContain("order=manual");
+    } else {
+      await expect(change).rejects.toThrow();
+      expect(fake.contents.get(note.path)).toBe(source);
+    }
+    expect(refresh).toHaveBeenCalledTimes(scenario === "awaiting-reload" ? 1 : 0);
+    if (scenario === "awaiting-reload") expect(displayed).toBe(fake.contents.get(note.path));
+    expect(open.leaf.view.editor.transaction).not.toHaveBeenCalled();
+    expect(open.requestSave).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("keeps Reading refresh separate from committed rank writes (later failure: %s)", async (failRankWrite) => {
+    const fake = new FakeObsidian();
+    fake.addFolder("Parent");
+    fake.addFolder("Parent/Child");
+    const source = "---\nother: parent\n---\n# Current parent document";
+    const childSource = "---\nother: child\n---\n# Current child document";
+    const note = fake.addFile("Parent/Parent.md", source);
+    const child = fake.addFile("Parent/Child/Child.md", childSource);
+    const open = markdownEditorLeaf(note, "# Retired editor");
+    Object.assign(open.leaf.view, {
+      getMode: () => "preview",
+      getViewData: () => source,
+      setViewData: vi.fn(() => { throw new Error("Reading render failed"); }),
+    });
+    fake.app.workspace.getLeavesOfType = () => [open.leaf] as never;
+    const process = fake.app.vault.process.bind(fake.app.vault);
+    fake.app.vault.process = (file, update) => {
+      if (failRankWrite && file === child) throw new Error("Rank write failed");
+      return process(file, update);
+    };
+    const change = service(fake).setChildOrderMode("Parent", "manual");
+    if (failRankWrite) {
+      await expect(change).rejects.toThrow("Rank write failed");
+      expect(fake.contents.get(note.path)).toBe(source);
+      expect(fake.contents.get(child.path)).toBe(childSource);
+    } else {
+      await change;
+      expectFrontmatterPropertyChanges(source, fake.contents.get(note.path)!, { "folder-nodes": ["order=manual"] });
+      expectFrontmatterPropertyChanges(childSource, fake.contents.get(child.path)!, { "folder-nodes": ["rank=1024"] });
+    }
+    expect(open.leaf.view.editor.transaction).not.toHaveBeenCalled();
+    expect(open.requestSave).not.toHaveBeenCalled();
+  });
+
+  it("rejects a replacement Reading view even if the leaf and editor are reused", async () => {
+    const fake = new FakeObsidian();
+    const folder = fake.addFolder("Folder");
+    const source = "# Current document";
+    const note = fake.addFile("Folder/Folder.md", source);
+    const open = markdownEditorLeaf(note, "# Retired editor");
+    Object.assign(open.leaf.view, { getMode: () => "preview", getViewData: () => source });
+    fake.app.workspace.getLeavesOfType = () => [open.leaf] as never;
+    const process = fake.app.vault.process.bind(fake.app.vault);
+    fake.app.vault.process = (file, update) => {
+      open.leaf.view = { ...open.leaf.view };
+      return process(file, update);
+    };
+    await expect(service(fake).setNodeHidden(folder, true)).rejects.toThrow();
+    expect(fake.contents.get(note.path)).toBe(source);
+  });
+
   it("rejects a same-path file replacement before structural metadata commit", async () => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md");
@@ -2488,6 +2574,35 @@ describe("NodeService structural safety", () => {
     expect(fake.frontmatters.get("Target/Existing/Existing.md")?.["folder-nodes"]).toEqual(["rank=1024"]);
     expect(fake.frontmatters.get("Target/First/First.md")?.["folder-nodes"]).toEqual(["rank=2048"]);
     expect(fake.frontmatters.get("Target/Second/Second.md")?.["folder-nodes"]).toEqual(["rank=3072"]);
+  });
+
+  it("stops a merge when a Reading pane still shows an earlier version of a sibling rank", async () => {
+    const fake = new FakeObsidian();
+    const source = fake.addFolder("Source");
+    fake.addFile("Source/Source.md", "Source body");
+    const moving = fake.addFolder("Source/Child");
+    const child = fake.addFile("Source/Child/Child.md", "Child body");
+    const target = fake.addFolder("Target");
+    const targetSource = "---\nfolder-nodes:\n  - order=manual\n---\nTarget body";
+    const targetNote = fake.addFile("Target/Target.md", targetSource);
+    fake.addFolder("Target/Existing");
+    const displayed = "---\nfolder-nodes:\n  - rank=1024\n---\nExisting body";
+    const existing = fake.addFile("Target/Existing/Existing.md", displayed);
+    const open = markdownEditorLeaf(existing, "# Retired editor");
+    Object.assign(open.leaf.view, { getMode: () => "preview", getViewData: () => displayed });
+    fake.app.workspace.getLeavesOfType = () => [open.leaf] as never;
+    const renameFile = fake.app.fileManager.renameFile.bind(fake.app.fileManager);
+    const replaced = displayed.replace("rank=1024", "rank=4096");
+    fake.app.fileManager.renameFile = async (file, nextPath) => {
+      await renameFile(file, nextPath);
+      if (file === moving && nextPath === "Target/Child") await fake.app.vault.modify(existing, replaced);
+    };
+    await expect(service(fake).mergeNode(source, target)).rejects.toThrow(`Merge rank source changed: ${existing.path}`);
+    expect(child.path).toBe("Source/Child/Child.md");
+    expect(fake.contents.get(child.path)).toBe("Child body");
+    expect(fake.contents.get(targetNote.path)).toBe(targetSource);
+    expect(fake.contents.get(existing.path)).toBe(replaced);
+    expect(fake.trashed).toEqual([]);
   });
 
   it("assigns a fresh target-parent rank after a native cross-parent node move", async () => {

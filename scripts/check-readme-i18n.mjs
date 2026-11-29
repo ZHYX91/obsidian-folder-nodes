@@ -83,6 +83,9 @@ export async function checkReadmeI18n(projectRoot = process.cwd()) {
   // Keep actionable merge guidance without release-status narratives, and
   // never claim that deletion always uses system trash.
   for (const [filename, source] of [["README.md", english], ["docs/i18n/README.zh-CN.md", chinese]]) {
+    if (!source.includes("Trip/Trip.md")) {
+      throw new Error(`${filename} must show the destination of text moved into a new node`);
+    }
     if (!source.includes("../Reference.md")) {
       throw new Error(filename + " must explain relative link risks during node merges");
     }
@@ -133,7 +136,7 @@ export async function checkReadmeI18n(projectRoot = process.cwd()) {
         throw new Error(`${relativePath} must cover all ${REQUIRED_ENGLISH.length} canonical chapters`);
       }
       const essential = [
-        "folder-nodes-<version>.zip", "Vault/.obsidian/plugins/",
+        "Trip/Trip.md", "folder-nodes-<version>.zip", "Vault/.obsidian/plugins/",
         "Vault/.obsidian/plugins/folder-nodes/", "main.js", "manifest.json", "styles.css",
         "data.json", "order=manual", "rank=N", "hidden=true",
         "folderNodeChildrenSort", "folderNodeSiblingRank", "folderNodeHidden",
@@ -146,6 +149,14 @@ export async function checkReadmeI18n(projectRoot = process.cwd()) {
       // merely a top navigation bar and a brief introduction.
       for (const token of essential) {
         if (!source.includes(token)) throw new Error(`${relativePath} lacks ${token}`);
+      }
+      const catalog = await readFile(path.join(projectRoot, "src/ui/locales", `${locale}.ts`), "utf8");
+      const messages = new Map([...catalog.matchAll(/^ {2}"([^"]+)":\s*("(?:\\.|[^"\\])*"),?$/gmu)]
+        .map(([, key, value]) => [key, JSON.parse(value)]));
+      for (const key of ["nodeGraphRearrange", "allowNodeReparenting", "copyAlbumImageLinks", "contentView"]) {
+        if (!messages.get(key) || !source.includes(messages.get(key))) {
+          throw new Error(`${relativePath} must name the localized control for ${key}`);
+        }
       }
       for (const file of [
         "folder-nodes-contents-en.png", "folder-nodes-explorer-en.png",

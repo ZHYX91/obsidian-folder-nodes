@@ -2,6 +2,8 @@
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md)
 
+Folder Nodes kết hợp thư mục Obsidian với ghi chú Markdown cùng tên. Ví dụ, thư mục A và ghi chú A/A.md tạo thành một nút hoàn chỉnh. Nếu thiếu một phần, plugin sẽ báo “Chưa hoàn chỉnh”, chứ không tự ý tạo hoặc di chuyển tệp.
+
 Đây là hướng dẫn ngắn cho các thao tác thường dùng và những điều cần lưu ý. Xem tài liệu đầy đủ bằng [tiếng Anh](../../README.md) hoặc [tiếng Trung giản thể](README.zh-CN.md) khi cần chi tiết.
 
 ## Cài đặt
@@ -12,14 +14,17 @@ Bạn cũng có thể đặt `main.js`, `manifest.json` và `styles.css` cùng m
 
 ## Sử dụng
 
-1. Sao lưu kho ghi chú trước, rồi xem mục “Chung” và “Quản lý” trong cài đặt Folder Nodes.
+1. Chọn “Nút mới” để tạo thư mục cùng ghi chú. Nhấp tên thư mục để mở ghi chú nút. Trong “Nội dung nút”, bạn có thể xem nút con, ảnh, video và các tệp khác.
 2. Kiểm tra thư mục A có ghi chú A/A.md hay chưa. Nếu thiếu, bạn có thể chủ động tạo phần còn thiếu hoặc đặt thành “Không được quản lý”.
-3. Chọn “Nút mới” để tạo thư mục cùng ghi chú. Nhấp tên thư mục để mở ghi chú nút. Trong “Nội dung nút”, bạn có thể xem nút con, ảnh, video và các tệp khác.
-4. Mở đồ thị nút. “Toàn bộ” hiển thị tất cả nút được quản lý, “Cây con” hiển thị nút đã chọn và các nút con, còn “Lân cận” cho thấy khu vực lân cận. Có thể chuyển 2D/3D và bật liên kết giữa các ghi chú.
+3. Mở đồ thị nút. “Toàn bộ” hiển thị tất cả nút được quản lý, “Cây con” hiển thị nút đã chọn và các nút con, còn “Lân cận” cho thấy khu vực lân cận. Có thể chuyển 2D/3D và bật liên kết giữa các ghi chú.
 
 Trên máy tính, kéo thẻ trong **Nội dung nút** để sắp xếp các nút có cùng nút cha. Để đổi nút cha, thả nút vào thư mục đích trong trình duyệt tệp. Muốn đặt nút ngay trước hoặc sau một nút cùng cấp, hãy bật sắp xếp thủ công cho các nút con của nút cha. Trên Android, dùng menu để di chuyển hoặc sắp xếp nút.
 
-Khi tạo nút từ văn bản đã chọn, hãy kiểm tra tên, nơi tạo và bí danh. Trong phạm vi quản lý, bạn cũng có thể tạo nút từ liên kết nội bộ chưa tồn tại. Vùng chọn đi qua nhiều ô trong bảng Markdown sẽ bị từ chối để tránh làm hỏng bảng.
+Trong đồ thị 2D trên máy tính, dùng **Sắp xếp lại nút** để sắp xếp các nút con khi nút cha dùng thứ tự thủ công. Để chuyển một nút sang thư mục khác, bật **Đồ thị nút → Cho phép kéo để thay đổi phân cấp nút** (mặc định tắt), thả vào giữa nút cha mới rồi xác nhận đích. Đồ thị 3D và đồ thị Canvas lớn chỉ dùng để duyệt.
+
+Dùng **Sắp xếp album** để chọn thứ tự trong album. **Sao chép tất cả liên kết ảnh** sao chép liên kết của mọi ảnh theo thứ tự đó, kể cả các trang sau. Trong **Chung → Chế độ xem nội dung**, chọn ảnh nhúng hoặc liên kết thường và có thể thêm dòng trống giữa các ảnh. Theo mặc định, mỗi ảnh được sao chép dưới dạng liên kết nhúng trên một dòng riêng, không có dòng trống xen giữa. Ảnh trong thư mục con không được sao chép.
+
+Khi tạo nút từ văn bản đã chọn, hãy kiểm tra tên, nơi tạo và bí danh. Trong phạm vi quản lý, bạn cũng có thể tạo nút từ liên kết nội bộ chưa tồn tại. Vùng chọn đi qua nhiều ô trong bảng Markdown sẽ bị từ chối để tránh làm hỏng bảng. Ví dụ, khi bạn xác nhận tên `Trip`, đoạn văn bản đã chọn trở thành nội dung của `Trip/Trip.md` ở vị trí đã chọn. Trong ghi chú ban đầu, đoạn văn bản đó được thay bằng liên kết đến ghi chú mới.
 
 Nội dung nút hiển thị đường dẫn hiện tại và giải thích trạng thái trống, ẩn, không quản lý hoặc chưa hoàn chỉnh. Các nút có sẵn cho phép mở nút cha hợp lệ, xem quy tắc quản lý, chạy kiểm tra chỉ đọc hoặc hiện nút ẩn trong phiên này. Trong sơ đồ Canvas, phím mũi tên chọn nút gần nhất theo hướng đó trên màn hình; Home và End chọn nút hiển thị đầu tiên và cuối cùng.
 
@@ -46,8 +51,6 @@ Ví dụ này minh họa cài đặt tên và bí danh. Trang hiện tại còn 
 ![Ví dụ cài đặt phần chọn và đặt tên](https://raw.githubusercontent.com/ZHYX91/obsidian-folder-nodes/main/docs/assets/folder-nodes-creation-en.png)
 
 ## Tính năng
-
-Folder Nodes kết hợp thư mục Obsidian với ghi chú Markdown cùng tên. Ví dụ, thư mục A và ghi chú A/A.md tạo thành một nút hoàn chỉnh. Nếu thiếu một phần, plugin sẽ báo “Chưa hoàn chỉnh”, chứ không tự ý tạo hoặc di chuyển tệp.
 
 Trình duyệt tệp gốc của Obsidian vẫn được giữ nguyên. Plugin bổ sung thanh bên nội dung nút, đồ thị nút, biểu tượng và chức năng sắp xếp thủ công các nút cùng cấp.
 
