@@ -22,9 +22,9 @@ Trên máy tính, kéo thẻ trong **Nội dung nút** để sắp xếp các n�
 
 Trong đồ thị 2D trên máy tính, dùng **Sắp xếp lại nút** để sắp xếp các nút con khi nút cha dùng thứ tự thủ công. Để chuyển một nút sang thư mục khác, bật **Đồ thị nút → Cho phép kéo để thay đổi phân cấp nút** (mặc định tắt), thả vào giữa nút cha mới rồi xác nhận đích. Đồ thị 3D và đồ thị Canvas lớn chỉ dùng để duyệt.
 
-Dùng **Sắp xếp album** để chọn thứ tự trong album. **Sao chép tất cả liên kết ảnh** sao chép liên kết của mọi ảnh theo thứ tự đó, kể cả các trang sau. Trong **Chung → Chế độ xem nội dung**, chọn ảnh nhúng hoặc liên kết thường và có thể thêm dòng trống giữa các ảnh.
+Dùng **Sắp xếp album** để chọn thứ tự trong album. **Sao chép tất cả liên kết ảnh** sao chép liên kết của mọi ảnh theo thứ tự đó, kể cả các trang sau. Trong **Chung → Chế độ xem nội dung**, chọn ảnh nhúng hoặc liên kết thường và có thể thêm dòng trống giữa các ảnh. Theo mặc định, mỗi ảnh được sao chép dưới dạng liên kết nhúng trên một dòng riêng, không có dòng trống xen giữa. Ảnh trong thư mục con không được sao chép.
 
-Khi tạo nút từ văn bản đã chọn, hãy kiểm tra tên, nơi tạo và bí danh. Trong phạm vi quản lý, bạn cũng có thể tạo nút từ liên kết nội bộ chưa tồn tại. Vùng chọn đi qua nhiều ô trong bảng Markdown sẽ bị từ chối để tránh làm hỏng bảng.
+Khi tạo nút từ văn bản đã chọn, hãy kiểm tra tên, nơi tạo và bí danh. Trong phạm vi quản lý, bạn cũng có thể tạo nút từ liên kết nội bộ chưa tồn tại. Vùng chọn đi qua nhiều ô trong bảng Markdown sẽ bị từ chối để tránh làm hỏng bảng. Ví dụ, khi bạn xác nhận tên `Trip`, đoạn văn bản đã chọn trở thành nội dung của `Trip/Trip.md` ở vị trí đã chọn. Trong ghi chú ban đầu, đoạn văn bản đó được thay bằng liên kết đến ghi chú mới.
 
 Nội dung nút hiển thị đường dẫn hiện tại và giải thích trạng thái trống, ẩn, không quản lý hoặc chưa hoàn chỉnh. Các nút có sẵn cho phép mở nút cha hợp lệ, xem quy tắc quản lý, chạy kiểm tra chỉ đọc hoặc hiện nút ẩn trong phiên này. Trong sơ đồ Canvas, phím mũi tên chọn nút gần nhất theo hướng đó trên màn hình; Home và End chọn nút hiển thị đầu tiên và cuối cùng.
 
