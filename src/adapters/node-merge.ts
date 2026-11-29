@@ -14,6 +14,9 @@ import type { VaultEventKind } from "./vault-operation-coordinator";
 type Undo = () => Promise<void>;
 
 export interface OpenMarkdownTarget {
+  readonly reading: boolean;
+  readonly currentSource: () => string;
+  readonly refreshReading?: (source: string) => void;
   readonly editor: Editor;
   readonly file: TFile;
   readonly leaf: WorkspaceLeaf;
@@ -274,7 +277,7 @@ export class NodeMerge {
         return view.file?.path === path && view.editor !== undefined;
       });
       if (editors.length !== 1 || editors[0] !== binding.editor.leaf
-        || !this.host.isSameOpenMarkdownTarget(binding.editor, binding.file, path) || binding.editor.editor.getValue() !== expected) {
+        || !this.host.isSameOpenMarkdownTarget(binding.editor, binding.file, path) || binding.editor.currentSource() !== expected) {
         throw new Error(`Merge rank editor changed: ${path}`);
       }
     }

@@ -2120,6 +2120,41 @@ describe("NodeService structural safety", () => {
     expect(requestSave).toHaveBeenCalledOnce();
   });
 
+  it.each(["synchronized", "awaiting-reload", "unsaved", "mode-switch"] as const)("guards a %s Reading pane while changing ordering", async (scenario) => {
+    const fake = new FakeObsidian();
+    fake.addFolder("Parent");
+    const source = "# Current document";
+    const note = fake.addFile("Parent/Parent.md", source);
+    const open = markdownEditorLeaf(note, "# Retired editor");
+    let mode = "preview";
+    let displayed = source;
+    const refresh = vi.fn((text: string) => { displayed = text; });
+    Object.assign(open.leaf.view, {
+      getMode: () => mode,
+      getViewData: () => scenario === "unsaved" ? source + " unsaved" : scenario === "awaiting-reload" ? displayed : fake.contents.get(note.path),
+      setViewData: refresh,
+    });
+    fake.app.workspace.getLeavesOfType = () => [open.leaf] as never;
+    const process = fake.app.vault.process.bind(fake.app.vault);
+    fake.app.vault.process = (file, update) => {
+      if (scenario === "mode-switch") mode = "source";
+      return process(file, update);
+    };
+    const change = service(fake).setChildOrderMode("Parent", "manual");
+    if (scenario === "synchronized" || scenario === "awaiting-reload") {
+      await change;
+      expect(fake.contents.get(note.path)).toContain(source);
+      expect(fake.contents.get(note.path)).toContain("order=manual");
+    } else {
+      await expect(change).rejects.toThrow();
+      expect(fake.contents.get(note.path)).toBe(source);
+    }
+    expect(refresh).toHaveBeenCalledTimes(scenario === "awaiting-reload" ? 1 : 0);
+    if (scenario === "awaiting-reload") expect(displayed).toBe(fake.contents.get(note.path));
+    expect(open.leaf.view.editor.transaction).not.toHaveBeenCalled();
+    expect(open.requestSave).not.toHaveBeenCalled();
+  });
+
   it("rejects a same-path file replacement before structural metadata commit", async () => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md");

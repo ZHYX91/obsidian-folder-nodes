@@ -1197,7 +1197,7 @@ export class NodeService {
     if (binding.editor === null) this.assertOrderingNoteClosed(binding.path);
     else {
       if (!this.isSameOpenMarkdownTarget(binding.editor, binding.file, binding.path)) throw new Error(`Ordering editor changed: ${binding.path}`);
-      this.assertOrderSource(binding, binding.editor.editor.getValue(), expected);
+      this.assertOrderSource(binding, binding.editor.currentSource(), expected);
     }
   }
 
@@ -1219,7 +1219,7 @@ export class NodeService {
         const expected = state.sources.get(binding.file)!;
         this.assertOrderBinding(binding, expected);
         const version = versions.get(binding.file)!;
-        const current = binding.editor?.editor.getValue() ?? await this.app.vault.read(binding.file);
+        const current = binding.editor?.currentSource() ?? await this.app.vault.read(binding.file);
         this.assertOrderSource(binding, current, expected);
         state.sources.set(binding.file, current);
         checked.set(binding.file, version);
@@ -1478,7 +1478,7 @@ export class NodeService {
   private async readCurrentOrderingSource(file: TFile, path: string, operation: "ordering" | "merge" = "ordering"): Promise<{ source: string; editor: OpenMarkdownTarget | null }> {
     this.assertEntryIdentity(file, path, TFile);
     const editor = this.findOpenMarkdownTarget(file, path);
-    if (editor !== null) return { source: editor.editor.getValue(), editor };
+    if (editor !== null) return { source: editor.currentSource(), editor };
     const assertClosed = operation === "merge" ? () => this.merge.assertMergeNoteClosed(file, path, "target") : () => this.assertOrderingNoteClosed(path);
     assertClosed();
     const source = await this.app.vault.read(file);
@@ -1496,7 +1496,7 @@ export class NodeService {
 
   private async readCurrentSource(file: TFile): Promise<string> {
     const target = this.findOpenMarkdownTarget(file, file.path);
-    return target?.editor.getValue() ?? this.app.vault.cachedRead(file);
+    return target?.currentSource() ?? this.app.vault.cachedRead(file);
   }
 
   private async applyFileChange(
@@ -1508,7 +1508,7 @@ export class NodeService {
     if (!compensating) this.assertActive();
     this.assertEntryIdentity(file, path, TFile);
     const openTarget = this.findOpenMarkdownTarget(file, path);
-    if (openTarget !== null) {
+    if (openTarget !== null && !openTarget.reading) {
       const before = openTarget.editor.getValue();
       const after = update(before);
       if (after === before) return { before, after };
@@ -1539,7 +1539,11 @@ export class NodeService {
     const published = await this.app.vault.process(file, (current) => {
       if (!compensating) this.assertActive();
       this.assertEntryIdentity(file, path, TFile);
-      if (this.findOpenMarkdownTarget(file, path) !== null) {
+      if (openTarget !== null) {
+        if (!this.isSameOpenMarkdownTarget(openTarget, file, path) || openTarget.currentSource() !== current) {
+          throw new FolderNodesError("source_node_changed");
+        }
+      } else if (this.findOpenMarkdownTarget(file, path) !== null) {
         throw new Error(`Markdown editor opened before structural metadata update: ${path}`);
       }
       before = current;
@@ -1550,6 +1554,10 @@ export class NodeService {
     if (before === undefined || after === undefined || published !== after) {
       throw new Error(`Vault did not publish structural metadata update: ${path}`);
     }
+    if (openTarget?.reading && before !== after && this.isSameOpenMarkdownTarget(openTarget, file, path)
+      && openTarget.currentSource() === before) {
+      openTarget.refreshReading?.(after);
+    }
     return { before, after };
   }
 
@@ -1559,14 +1567,24 @@ export class NodeService {
         file?: TFile | null;
         editor?: Editor;
         requestSave?: () => void;
+        getMode?: () => string;
+        getViewData?: () => string;
+        setViewData?: (source: string, clear: boolean) => void;
       };
       if (
         view.file?.path !== path ||
         view.editor === undefined ||
         typeof view.requestSave !== "function"
       ) return [];
+      const editor = view.editor;
+      const reading = view.getMode?.() === "preview";
+      const currentSource = reading ? view.getViewData?.bind(view) : editor.getValue.bind(editor);
+      if (currentSource === undefined) throw new FolderNodesError("source_node_changed");
       return [{
-        editor: view.editor,
+        editor,
+        reading,
+        currentSource,
+        ...(reading && view.setViewData ? { refreshReading: (source: string) => view.setViewData?.(source, false) } : {}),
         file: view.file,
         leaf,
         requestSave: () => view.requestSave?.(),
@@ -1588,7 +1606,7 @@ export class NodeService {
     path: string,
   ): boolean {
     const current = this.findOpenMarkdownTarget(file, path);
-    return current?.leaf === expected.leaf && current.editor === expected.editor;
+    return current?.leaf === expected.leaf && current.editor === expected.editor && current.reading === expected.reading;
   }
 
   public assertEntryIdentity<T extends TAbstractFile>(
