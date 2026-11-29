@@ -15,6 +15,7 @@ import {
   type SiblingDropAxis,
 } from "./contents-interactions";
 import { formatError, interfaceTextDirection, resolvedLanguage, t } from "./i18n";
+import { compareNaturalNames } from "../core/ordering";
 import { dirname, isCanonicalNodeNote, normalizeVaultPath } from "../core/paths";
 import type { FileIdentity, FolderIdentity } from "../core/identity";
 import type { ChildOrderRecord, FolderNodeHiddenState, NodeVisual } from "../core/types";
@@ -132,10 +133,12 @@ export class FolderNodeContentsView extends ItemView {
 
   public setFolder(path: string): void {
     const normalized = normalizeVaultPath(path);
-    if (normalizeVaultPath(this.folderPath) !== normalized) this.finishSelection(false);
+    if (normalizeVaultPath(this.folderPath) !== normalized) {
+      this.finishSelection(false);
+      this.visibleLimits = { album: 200, files: 200, nodes: 200 };
+    }
     this.clearAllDrag();
     this.folderPath = normalized;
-    this.visibleLimits = { album: 200, files: 200, nodes: 200 };
     this.render();
   }
 
@@ -210,7 +213,7 @@ export class FolderNodeContentsView extends ItemView {
     const ordinaryFiles: (TFile | TFolder)[] = [
       ...childFolders.filter((entry) => currentIgnored || this.service.isIgnoredPath(entry.path)),
       ...directFiles.filter((entry) => !this.isAlbumEntry(entry) && !pendingPaths.has(entry.path)),
-    ].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+    ].sort((a, b) => compareNaturalNames(a.name, b.name));
     this.selectableKinds = new Map([
       ...album.map((entry): [string, "media"] => [entry.path, "media"]),
       ...ordinaryFiles.filter((entry): entry is TFile => entry instanceof TFile).map((entry): [string, "file"] => [entry.path, "file"]),
@@ -257,8 +260,9 @@ export class FolderNodeContentsView extends ItemView {
     const focusKey = active !== null && container.contains(active)
       ? active.getAttribute("data-folder-nodes-focus-key")
       : null;
+    if (focusKey === null) return { focusKey, neighbors: [], scrollTop: container.scrollTop };
     const keys = [...container.querySelectorAll<HTMLElement>("[data-folder-nodes-focus-key]")].map((element) => element.dataset.folderNodesFocusKey!);
-    const index = focusKey === null ? -1 : keys.indexOf(focusKey);
+    const index = keys.indexOf(focusKey);
     const neighbors = index < 0 ? [] : [...keys.slice(index + 1), ...keys.slice(0, index).reverse()];
     return { focusKey, neighbors, scrollTop: container.scrollTop };
   }
@@ -269,10 +273,13 @@ export class FolderNodeContentsView extends ItemView {
   ): void {
     if (state === null) return;
     if (state.focusKey !== null) {
-      const targets = [...container.querySelectorAll<HTMLElement>("[data-folder-nodes-focus-key]")];
-      const target = [state.focusKey, ...state.neighbors]
-        .map((key) => targets.find((element) => element.dataset.folderNodesFocusKey === key && !element.hasAttribute("disabled")))
-        .find((element) => element !== undefined);
+      const targets = new Map<string, HTMLElement>();
+      for (const element of container.querySelectorAll<HTMLElement>("[data-folder-nodes-focus-key]:not([disabled])")) {
+        const key = element.dataset.folderNodesFocusKey!;
+        if (!targets.has(key)) targets.set(key, element);
+      }
+      const key = targets.has(state.focusKey) ? state.focusKey : state.neighbors.find((neighbor) => targets.has(neighbor));
+      const target = key === undefined ? undefined : targets.get(key);
       container.tabIndex = -1;
       (target ?? container).focus({ preventScroll: true });
     }
@@ -310,7 +317,7 @@ export class FolderNodeContentsView extends ItemView {
     const identity = managedNode
       ? header.createEl("button", { cls: "folder-nodes-current", attr: { "aria-label": t("openCurrentNodeNote") } })
       : header.createDiv({ cls: "folder-nodes-current" });
-    if (identity instanceof HTMLButtonElement) identity.dataset.folderNodesFocusKey = `current:${folderPath}`;
+    if (managedNode) identity.dataset.folderNodesFocusKey = `current:${folderPath}`;
     if (this.dragEnabled) this.bindContentDropTarget(identity, folderPath);
     const resolved = managedNode ? this.visuals.resolve(folder) : null;
     if (resolved !== null && resolved.kind !== "fallback") {
@@ -471,10 +478,10 @@ export class FolderNodeContentsView extends ItemView {
   private sortAlbumEntries(entries: readonly TFile[]): TFile[] {
     if (this.albumSortMode === "vault") return [...entries];
     const sorted = [...entries].sort((left, right) => {
-      const comparison = this.albumSortMode === "name"
-        ? left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" })
-        : this.albumSortMode === "created" ? left.stat.ctime - right.stat.ctime : left.stat.mtime - right.stat.mtime;
-      return comparison === 0 ? left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" }) : comparison;
+      if (this.albumSortMode === "name") return compareNaturalNames(left.name, right.name);
+      const timestampOrder = this.albumSortMode === "created"
+        ? left.stat.ctime - right.stat.ctime : left.stat.mtime - right.stat.mtime;
+      return timestampOrder || compareNaturalNames(left.name, right.name);
     });
     return this.albumSortDescending ? sorted.reverse() : sorted;
   }
