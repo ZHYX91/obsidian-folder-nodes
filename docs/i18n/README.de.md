@@ -2,6 +2,8 @@
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md)
 
+Folder Nodes verbindet einen Obsidian-Ordner mit seiner gleichnamigen Markdown-Notiz. Der Ordner A und die Datei A/A.md ergeben einen vollständigen Knoten. Wenn ein Teil fehlt, zeigt das Plugin „Unvollständig“ an, statt Dateien eigenmächtig anzulegen oder zu verschieben.
+
 Diese Kurzfassung behandelt die wichtigsten Abläufe und Risiken. Ausführliche Anleitungen stehen auf [Englisch](../../README.md) und [vereinfachtem Chinesisch](README.zh-CN.md) bereit.
 
 ## Installation
@@ -12,12 +14,15 @@ Alternativ legen Sie `main.js`, `manifest.json` und `styles.css` aus derselben V
 
 ## Verwendung
 
-1. Sichern Sie Ihren Vault und öffnen Sie die Bereiche „Allgemein“ und „Verwaltung“ in den Folder-Nodes-Einstellungen.
+1. Mit „Neuer Knoten“ erstellen Sie Ordner und Notiz zusammen. Ein Klick auf den Ordnernamen öffnet seine Knotennotiz. Unter „Knoteninhalte“ finden Sie Unterknoten, Bilder, Videos und weitere Dateien.
 2. Prüfen Sie, ob im Ordner A die gleichnamige Notiz A/A.md liegt. Fehlende Bestandteile erstellen Sie bei Bedarf selbst oder markieren den Eintrag als „Nicht verwaltet“.
-3. Mit „Neuer Knoten“ erstellen Sie Ordner und Notiz zusammen. Ein Klick auf den Ordnernamen öffnet seine Knotennotiz. Unter „Knoteninhalte“ finden Sie Unterknoten, Bilder, Videos und weitere Dateien.
-4. Öffnen Sie den Knotengrafen: „Gesamt“ zeigt alle verwalteten Knoten, „Unterbaum“ den gewählten Knoten mit Nachkommen und „Umgebung“ sein Umfeld. Sie können 2D/3D und die Link-Überlagerung ein- oder ausschalten.
+3. Öffnen Sie den Knotengrafen: „Gesamt“ zeigt alle verwalteten Knoten, „Unterbaum“ den gewählten Knoten mit Nachkommen und „Umgebung“ sein Umfeld. Sie können 2D/3D und die Link-Überlagerung ein- oder ausschalten.
 
 Am Desktop können Sie in **Knoteninhalt** die Karten unter demselben Elternknoten durch Ziehen umsortieren. Soll ein Knoten einen anderen Elternknoten erhalten, ziehen Sie ihn im Datei-Explorer auf den Zielordner. Für eine genaue Position vor oder nach einem Nachbarknoten muss der Elternknoten die manuelle Sortierung verwenden. Unter Android können Sie Knoten über das Menü verschieben oder umsortieren.
+
+Im 2D-Graphen am Desktop können Sie mit **Knoten neu ordnen** die Kinder eines manuell sortierten Knotens umordnen. Zum Verschieben in einen anderen Ordner aktivieren Sie **Knotengraf → Ziehen zum Ändern der Knotenebene erlauben** (standardmäßig aus), ziehen den Knoten auf die Mitte des neuen Elternknotens und bestätigen das Ziel. 3D- und große Canvas-Graphen dienen nur der Navigation.
+
+**Album sortieren** legt die Reihenfolge im Album fest. **Alle Bildlinks kopieren** kopiert die Links aller Bilder in dieser Reihenfolge, auch von späteren Seiten. Unter **Allgemein → Inhaltsansicht** wählen Sie Einbettungen oder normale Links sowie optionale Leerzeilen dazwischen.
 
 Beim Erstellen eines Knotens aus markiertem Text können Sie Namen, Zielort und Aliase prüfen. Noch nicht angelegte interne Links können im verwalteten Bereich ebenfalls Knoten erzeugen. Eine Auswahl über mehrere Markdown-Tabellenzellen wird zum Schutz der Tabelle abgelehnt.
 
@@ -46,8 +51,6 @@ Dieses Beispiel zeigt die Einstellungen für Namen und Aliase. Die aktuelle Seit
 ![Beispiel für Auswahl- und Namenseinstellungen](https://raw.githubusercontent.com/ZHYX91/obsidian-folder-nodes/main/docs/assets/folder-nodes-creation-en.png)
 
 ## Funktionen
-
-Folder Nodes verbindet einen Obsidian-Ordner mit seiner gleichnamigen Markdown-Notiz. Der Ordner A und die Datei A/A.md ergeben einen vollständigen Knoten. Wenn ein Teil fehlt, zeigt das Plugin „Unvollständig“ an, statt Dateien eigenmächtig anzulegen oder zu verschieben.
 
 Der gewohnte Dateiexplorer bleibt erhalten. Hinzu kommen die Seitenleiste mit Knoteninhalten, der Knotengraf, Symbole und eine manuelle Sortierung von Knoten derselben Ebene.
 

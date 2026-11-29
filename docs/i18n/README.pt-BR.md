@@ -2,6 +2,8 @@
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md)
 
+O Folder Nodes combina uma pasta do Obsidian com uma nota Markdown de mesmo nome. Por exemplo, a pasta A e a nota A/A.md formam um nó completo. Se faltar uma das partes, o plugin mostra "Incompleto" e não cria nem move arquivos por conta própria.
+
 Este guia curto explica as tarefas mais comuns e os cuidados necessários. As instruções completas estão em [inglês](../../README.md) e [chinês simplificado](README.zh-CN.md).
 
 ## Instalação
@@ -12,12 +14,15 @@ Você também pode colocar `main.js`, `manifest.json` e `styles.css` da mesma ve
 
 ## Como usar
 
-1. Faça um backup do cofre e confira as opções "Geral" e "Gerenciamento" do Folder Nodes.
+1. Use "Novo nó" para criar pasta e nota juntas. Clique no nome da pasta para abrir a nota do nó. Em "Conteúdo do nó", veja os filhos, imagens, vídeos e outros arquivos.
 2. Verifique se a pasta A contém A/A.md. Se faltar alguma parte, crie-a quando desejar ou marque o item como "Não gerenciado".
-3. Use "Novo nó" para criar pasta e nota juntas. Clique no nome da pasta para abrir a nota do nó. Em "Conteúdo do nó", veja os filhos, imagens, vídeos e outros arquivos.
-4. Abra o grafo de nós: "Global" mostra todos os nós gerenciados, "Subárvore" mostra o nó selecionado e seus descendentes, e "Local" mostra a vizinhança. Você pode alternar 2D/3D e exibir links entre notas.
+3. Abra o grafo de nós: "Global" mostra todos os nós gerenciados, "Subárvore" mostra o nó selecionado e seus descendentes, e "Local" mostra a vizinhança. Você pode alternar 2D/3D e exibir links entre notas.
 
 No computador, arraste os cartões em **Conteúdo do nó** para reordenar os nós que têm o mesmo pai. Para mudar o pai, solte o nó sobre a pasta de destino no explorador de arquivos. Para posicioná-lo logo antes ou depois de outro nó, ative a ordenação manual dos filhos no nó pai. No Android, use o menu para mover ou reordenar nós.
+
+No grafo 2D do computador, use **Reorganizar nós** para reordenar os filhos de um nó com ordenação manual. Para mover um nó para outra pasta, ative **Grafo de nós → Permitir arrastar para alterar a hierarquia dos nós** (desativado por padrão), solte-o no centro do novo nó pai e confirme o destino. Grafos 3D e grafos grandes em Canvas servem apenas para navegação.
+
+Use **Ordenação do álbum** para ordenar o álbum. **Copiar todos os links das imagens** copia os links de todas as imagens nessa ordem, inclusive das páginas seguintes. Em **Geral → Visualização de conteúdo**, escolha entre imagens incorporadas ou links comuns, com ou sem linhas em branco entre eles.
 
 Ao criar um nó a partir de texto selecionado, é possível conferir nome, local e aliases. Links internos que ainda não existem também podem criar nós na área gerenciada. Seleções que atravessam várias células de uma tabela Markdown são recusadas para evitar danos à tabela.
 
@@ -46,8 +51,6 @@ Este exemplo mostra as configurações de nomes e aliases. A página atual tamb�
 ![Exemplo de configurações de seleção e nomes](https://raw.githubusercontent.com/ZHYX91/obsidian-folder-nodes/main/docs/assets/folder-nodes-creation-en.png)
 
 ## Recursos
-
-O Folder Nodes combina uma pasta do Obsidian com uma nota Markdown de mesmo nome. Por exemplo, a pasta A e a nota A/A.md formam um nó completo. Se faltar uma das partes, o plugin mostra "Incompleto" e não cria nem move arquivos por conta própria.
 
 Você continua usando o Explorador de Arquivos do Obsidian. O plugin acrescenta a barra lateral de conteúdo dos nós, o grafo de nós, ícones e ordenação manual entre nós irmãos.
 

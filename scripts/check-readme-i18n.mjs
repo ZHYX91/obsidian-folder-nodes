@@ -147,6 +147,14 @@ export async function checkReadmeI18n(projectRoot = process.cwd()) {
       for (const token of essential) {
         if (!source.includes(token)) throw new Error(`${relativePath} lacks ${token}`);
       }
+      const catalog = await readFile(path.join(projectRoot, "src/ui/locales", `${locale}.ts`), "utf8");
+      const messages = new Map([...catalog.matchAll(/^ {2}"([^"]+)":\s*("(?:\\.|[^"\\])*"),?$/gmu)]
+        .map(([, key, value]) => [key, JSON.parse(value)]));
+      for (const key of ["nodeGraphRearrange", "allowNodeReparenting", "copyAlbumImageLinks", "contentView"]) {
+        if (!messages.get(key) || !source.includes(messages.get(key))) {
+          throw new Error(`${relativePath} must name the localized control for ${key}`);
+        }
+      }
       for (const file of [
         "folder-nodes-contents-en.png", "folder-nodes-explorer-en.png",
         "folder-nodes-graph-en.png", "folder-nodes-settings-icons-en.png",

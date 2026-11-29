@@ -2,6 +2,8 @@
 
 [English](../../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Tiếng Việt](README.vi.md) · [العربية](README.ar.md)
 
+Folder Nodes associe un dossier Obsidian à une note Markdown portant le même nom. Par exemple, le dossier A et la note A/A.md forment un nœud complet. Si l’un des éléments manque, le plugin indique « Incomplet » ; il ne crée ni ne déplace de fichiers sans votre action.
+
 Ce guide abrégé présente les opérations courantes et les précautions essentielles. Les guides complets sont disponibles en [anglais](../../README.md) et en [chinois simplifié](README.zh-CN.md).
 
 ## Installation
@@ -12,12 +14,15 @@ Vous pouvez aussi placer `main.js`, `manifest.json` et `styles.css` d’une mêm
 
 ## Utilisation
 
-1. Sauvegardez votre coffre, puis ouvrez les réglages « Général » et « Gestion » de Folder Nodes.
+1. Utilisez « Nouveau nœud » pour créer le dossier et sa note ensemble. Cliquez sur le nom du dossier pour ouvrir la note de nœud. « Contenu du nœud » permet de parcourir les enfants, les images, les vidéos et les autres fichiers.
 2. Vérifiez que le dossier A contient A/A.md. Si un élément manque, créez-le volontairement ou marquez-le « Non géré ».
-3. Utilisez « Nouveau nœud » pour créer le dossier et sa note ensemble. Cliquez sur le nom du dossier pour ouvrir la note de nœud. « Contenu du nœud » permet de parcourir les enfants, les images, les vidéos et les autres fichiers.
-4. Ouvrez le graphe des nœuds. La portée « Globale » montre tous les nœuds gérés ; « Sous-arbre » montre le nœud choisi et ses descendants ; « Locale » montre son entourage. Vous pouvez passer de 2D à 3D et afficher les liens entre notes.
+3. Ouvrez le graphe des nœuds. La portée « Globale » montre tous les nœuds gérés ; « Sous-arbre » montre le nœud choisi et ses descendants ; « Locale » montre son entourage. Vous pouvez passer de 2D à 3D et afficher les liens entre notes.
 
 Sur ordinateur, faites glisser les cartes dans **Contenu du nœud** pour réordonner les enfants d’un même nœud. Pour changer de parent, déposez le nœud sur le dossier de destination dans l’explorateur de fichiers. Pour le placer juste avant ou après un autre enfant, activez le tri manuel sur le parent. Sur Android, utilisez le menu pour déplacer ou réordonner les nœuds.
+
+Sur ordinateur, **Réorganiser les nœuds** dans le graphe 2D permet de réordonner les enfants d’un nœud dont le tri est manuel. Pour déplacer un nœud dans un autre dossier, activez **Graphe des nœuds → Autoriser le glisser-déposer pour modifier la hiérarchie des nœuds** (désactivé par défaut), déposez-le au centre du nouveau parent et confirmez la destination. Les graphes 3D et les grands graphes Canvas sont en lecture seule.
+
+Réglez l’ordre dans l’album avec **Tri de l’album**. **Copier tous les liens des images** copie les liens de toutes les images dans cet ordre, y compris celles des pages suivantes. Sous **Général → Vue du contenu**, choisissez des images intégrées ou des liens simples, avec ou sans ligne vide entre eux.
 
 Lorsqu’un nœud est créé depuis du texte sélectionné, vous pouvez vérifier son nom, son emplacement et ses alias. Les liens internes encore inexistants peuvent aussi créer des nœuds dans la partie gérée. Une sélection qui traverse plusieurs cellules d’un tableau Markdown est refusée pour préserver ce tableau.
 
@@ -46,8 +51,6 @@ Cet exemple montre les réglages des noms et des alias. La page actuelle compren
 ![Exemple de paramètres de sélection et de nommage](https://raw.githubusercontent.com/ZHYX91/obsidian-folder-nodes/main/docs/assets/folder-nodes-creation-en.png)
 
 ## Fonctionnalités
-
-Folder Nodes associe un dossier Obsidian à une note Markdown portant le même nom. Par exemple, le dossier A et la note A/A.md forment un nœud complet. Si l’un des éléments manque, le plugin indique « Incomplet » ; il ne crée ni ne déplace de fichiers sans votre action.
 
 L’explorateur de fichiers d’Obsidian reste en place. Le plugin ajoute une barre latérale pour consulter le contenu des nœuds, un graphe des nœuds, des icônes et le tri manuel des nœuds frères.
 
