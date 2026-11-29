@@ -15,6 +15,7 @@ import {
   type SiblingDropAxis,
 } from "./contents-interactions";
 import { formatError, interfaceTextDirection, resolvedLanguage, t } from "./i18n";
+import { compareNaturalNames } from "../core/ordering";
 import { dirname, isCanonicalNodeNote, normalizeVaultPath } from "../core/paths";
 import type { FileIdentity, FolderIdentity } from "../core/identity";
 import type { ChildOrderRecord, FolderNodeHiddenState, NodeVisual } from "../core/types";
@@ -212,7 +213,7 @@ export class FolderNodeContentsView extends ItemView {
     const ordinaryFiles: (TFile | TFolder)[] = [
       ...childFolders.filter((entry) => currentIgnored || this.service.isIgnoredPath(entry.path)),
       ...directFiles.filter((entry) => !this.isAlbumEntry(entry) && !pendingPaths.has(entry.path)),
-    ].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+    ].sort((a, b) => compareNaturalNames(a.name, b.name));
     this.selectableKinds = new Map([
       ...album.map((entry): [string, "media"] => [entry.path, "media"]),
       ...ordinaryFiles.filter((entry): entry is TFile => entry instanceof TFile).map((entry): [string, "file"] => [entry.path, "file"]),
@@ -477,10 +478,10 @@ export class FolderNodeContentsView extends ItemView {
   private sortAlbumEntries(entries: readonly TFile[]): TFile[] {
     if (this.albumSortMode === "vault") return [...entries];
     const sorted = [...entries].sort((left, right) => {
-      const comparison = this.albumSortMode === "name"
-        ? left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" })
-        : this.albumSortMode === "created" ? left.stat.ctime - right.stat.ctime : left.stat.mtime - right.stat.mtime;
-      return comparison === 0 ? left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" }) : comparison;
+      if (this.albumSortMode === "name") return compareNaturalNames(left.name, right.name);
+      const timestampOrder = this.albumSortMode === "created"
+        ? left.stat.ctime - right.stat.ctime : left.stat.mtime - right.stat.mtime;
+      return timestampOrder || compareNaturalNames(left.name, right.name);
     });
     return this.albumSortDescending ? sorted.reverse() : sorted;
   }

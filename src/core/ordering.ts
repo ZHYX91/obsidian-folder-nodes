@@ -1,7 +1,7 @@
 import type { ChildOrderRecord, ReorderPlan } from "./types";
 
 export const ORDER_GAP = 1024;
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+export const compareNaturalNames = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 export function compareChildren(left: ChildOrderRecord, right: ChildOrderRecord): number {
   if (left.order !== null || right.order !== null) {
@@ -13,7 +13,7 @@ export function compareChildren(left: ChildOrderRecord, right: ChildOrderRecord)
 }
 
 function compareNames(left: ChildOrderRecord, right: ChildOrderRecord): number {
-  const byName = collator.compare(left.basename.normalize("NFC"), right.basename.normalize("NFC"));
+  const byName = compareNaturalNames(left.basename.normalize("NFC"), right.basename.normalize("NFC"));
   return byName === 0 ? left.childPath.localeCompare(right.childPath) : byName;
 }
 
