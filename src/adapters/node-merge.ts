@@ -20,6 +20,7 @@ export interface OpenMarkdownTarget {
   readonly editor: Editor;
   readonly file: TFile;
   readonly leaf: WorkspaceLeaf;
+  readonly view: WorkspaceLeaf["view"];
   readonly requestSave: () => void;
 }
 
@@ -304,6 +305,11 @@ export class NodeMerge {
   private async assertMergeRankSnapshot(binding: MergeRankBinding, path: string, expected: string): Promise<void> {
     this.assertMergeRankBinding(binding, path, expected);
     if (binding.editor === null) await this.assertClosedMergeNoteSnapshot(binding.file, path, "target", expected);
+    else if (binding.editor.reading) {
+      const saved = await this.app.vault.read(binding.file);
+      this.assertMergeRankBinding(binding, path, expected);
+      if (saved !== expected) throw new Error(`Merge rank source changed: ${path}`);
+    }
   }
 
   private async readClosedMergeNote(
