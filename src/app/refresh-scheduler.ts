@@ -1,4 +1,4 @@
-export type RefreshReason = "active-leaf" | "full" | "metadata" | "path" | "reference";
+export type RefreshReason = "active-leaf" | "album" | "full" | "metadata" | "path" | "reference";
 
 export interface RefreshBatch {
   full: boolean;

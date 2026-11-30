@@ -20,6 +20,11 @@ vi.mock("../../src/ui/styles.css", () => ({ default: ".folder-nodes {}" }));
 vi.mock("../../src/ui/node-graph.css", () => ({ default: ".folder-nodes-node-graph {}" }));
 
 import FolderNodesPlugin from "../../src/app/plugin";
+import { NodeService } from "../../src/adapters/node-service";
+import { RefreshScheduler, type RefreshBatch } from "../../src/app/refresh-scheduler";
+import { ReferenceIndex } from "../../src/core/reference-index";
+import { CONTENTS_VIEW_TYPE, FolderNodeContentsView } from "../../src/ui/contents-view";
+import { Menu } from "../mocks/obsidian";
 import { createSettingsSnapshot, DEFAULT_SETTINGS, type PersistedFolderNodesSettings } from "../../src/shared/settings";
 import { setLanguage } from "../../src/ui/i18n";
 import { FakeObsidian } from "../helpers/fake-obsidian";
@@ -75,6 +80,65 @@ const INCOMPATIBLE_DATA = [
 ] as const;
 
 afterEach(() => { setLanguage("en"); vi.restoreAllMocks(); });
+
+it("refreshes a modified album path without rebuilding Explorer or graph views", async () => {
+  const fake = new FakeObsidian();
+  const media = Array.from({ length: 203 }, (_, i) => {
+    const file = fake.addFile(`clip-${i + 1}.mp4`);
+    file.stat = { ctime: i, mtime: i, size: 0 };
+    return file;
+  });
+  const other = fake.addFile("report.pdf");
+  const service = new NodeService(fake.app, () => DEFAULT_SETTINGS);
+  const view = new FolderNodeContentsView({ app: fake.app } as never, service, {} as never, new ReferenceIndex(),
+    { homepageEnabled: () => false } as never);
+  document.body.append(view.containerEl);
+  await view.onOpen();
+  const button = (key: string) => view.contentEl.querySelector<HTMLButtonElement>(`[data-folder-nodes-focus-key="${key}"]`)!;
+  button("album:sort").click();
+  Menu.lastCreated!.items[3]!.click!();
+  button("more:album").click();
+  const focusedKey = "media:clip-3.mp4";
+  expect(document.activeElement).toBe(button(focusedKey));
+
+  const plugin = new FolderNodesPlugin(fake.app, { id: "folder-nodes", name: "Folder Nodes" } as PluginManifest);
+  const explorer = { refresh: vi.fn(), refreshActiveState: vi.fn() };
+  const graph = vi.fn();
+  const applyRefresh = Reflect.get(plugin, "applyRefresh") as (batch: RefreshBatch) => void;
+  const scheduler = new RefreshScheduler(applyRefresh.bind(plugin));
+  const vaultOn = fake.app.vault.on.bind(fake.app.vault);
+  fake.app.vault.on = ((event: string, callback: never) => event === "modify" ? vaultOn("modify", callback) : null) as typeof fake.app.vault.on;
+  Reflect.set(fake.app.workspace, "on", () => null);
+  Reflect.set(fake.app.metadataCache, "on", () => null);
+  Reflect.set(fake.app.workspace, "getLeavesOfType", (type: string) => type === CONTENTS_VIEW_TYPE ? [{ view }] : []);
+  Reflect.set(plugin, "registerEvent", () => {});
+  Reflect.set(plugin, "service", service);
+  Reflect.set(plugin, "explorer", explorer);
+  Reflect.set(plugin, "refreshScheduler", scheduler);
+  Reflect.set(plugin, "refreshExtensionViews", graph);
+  Reflect.apply(Reflect.get(plugin, "registerEvents") as () => void, plugin, []);
+  const refresh = vi.spyOn(view, "refresh");
+  try {
+    await fake.app.vault.modify(other, "updated unrelated file");
+    scheduler.flush();
+    expect(refresh).not.toHaveBeenCalled();
+
+    const moved = media[2]!;
+    moved.stat.mtime = 1_000;
+    await fake.app.vault.modify(moved, "updated video");
+    scheduler.flush();
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(new Set([moved.path]));
+    expect(view.contentEl.querySelector(".folder-nodes-album-card")).toBe(button(focusedKey));
+    expect(view.contentEl.querySelectorAll(".folder-nodes-album-card")).toHaveLength(203);
+    expect(document.activeElement).toBe(button(focusedKey));
+    expect(explorer.refresh).not.toHaveBeenCalled();
+    expect(graph).not.toHaveBeenCalled();
+  } finally {
+    scheduler.cancel();
+    await view.onClose();
+    view.containerEl.remove();
+  }
+});
 
 describe("plugin settings persistence across reloads", () => {
   it.each([false, true])("orders startup after accepted saves and final flush (module reset: %s)", async (resetModules) => {

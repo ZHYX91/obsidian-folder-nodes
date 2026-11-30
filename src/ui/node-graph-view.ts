@@ -802,9 +802,8 @@ export class FolderNodeGraphView extends ItemView {
     const viewport = this.captureViewportState();
     const anchor = anchorPath === null ? null : this.nodeScreenPosition(anchorPath);
     const active = this.contentEl.ownerDocument.activeElement;
-    const restoreToggle = active instanceof HTMLElement && (
-      active.classList.contains("folder-nodes-node-graph-node-expand-handle")
-      || active.classList.contains("folder-nodes-node-graph-focus-overlay-toggle")
+    const restoreToggle = active?.matches(
+      ".folder-nodes-node-graph-node-expand-handle, .folder-nodes-node-graph-focus-overlay-toggle",
     );
     this.currentExpansion = expansion;
     this.expansionSession = withNodeGraphExpansion(this.expansionSession, this.graphScope, expansion);
