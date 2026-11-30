@@ -1,7 +1,30 @@
-const { Notice, Plugin } = require("obsidian");
+const { Notice, Plugin, TFile } = require("obsidian");
+
+const THUMBNAIL_ROOT = "Thumbnail Refresh Fixture";
+const THUMBNAIL_NOTE = `${THUMBNAIL_ROOT}/${THUMBNAIL_ROOT}.md`;
+const THUMBNAIL_SENTINEL = "# Thumbnail Refresh Fixture\n\nSynthetic original-path thumbnail check.\n";
+const THUMBNAIL_TARGET = `${THUMBNAIL_ROOT}/Preview.png`;
+const THUMBNAIL_ASSETS = ".obsidian/plugins/folder-nodes-acceptance-provider";
+const THUMBNAIL_BEFORE = "885caa821c520f1f448d5c340c7b1ffa8174cc5c50246bac8d95a2959dc79e50";
+const THUMBNAIL_AFTER = "be85649cbfcfaa2f44c9b40473daff0e02411bd87476274519945af96ec6d539";
+
+async function thumbnailDigest(bytes) {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
+}
 
 module.exports = class FolderNodesAcceptanceProvider extends Plugin {
   onload() {
+    this.addCommand({
+      id: "prepare-thumbnail-refresh",
+      name: "Prepare same-path thumbnail refresh fixture",
+      callback: () => this.prepareThumbnailRefresh().catch((error) => new Notice(String(error))),
+    });
+    this.addCommand({
+      id: "overwrite-thumbnail-refresh",
+      name: "Overwrite the prepared thumbnail PNG in place",
+      callback: () => this.overwriteThumbnailRefresh().catch((error) => new Notice(String(error))),
+    });
     this.addCommand({
       id: "prepare-portable-name-fixture",
       name: "Prepare portable node name fixture (disposable Vault only)",
@@ -76,6 +99,72 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
       name: "Save merge and content ownership observations (disposable Vault only)",
       callback: () => this.saveOwnershipSafety().catch((error) => new Notice(String(error))),
     });
+  }
+
+  async assertThumbnailVault() {
+    const vault = this.app.vault;
+    const marker = JSON.parse(await vault.adapter.read(".obsidian-acceptance/marker.json"));
+    if (vault.configDir !== ".obsidian" || marker?.kind !== "obsidian-plugin-acceptance-vault"
+      || marker.schemaVersion !== 3 || marker.pluginId !== "folder-nodes" || marker.state !== "runtime-ready"
+      || !marker.runtimeReadiness?.expectedPlugins?.some(({ id }) => id === "folder-nodes")) {
+      throw new Error("An active isolated Folder Nodes acceptance Vault is required");
+    }
+    return vault;
+  }
+
+  async prepareThumbnailRefresh() {
+    if (this.thumbnailRefreshBusy) throw new Error("Thumbnail fixture preparation is already running");
+    this.thumbnailRefreshBusy = true;
+    try {
+      const vault = await this.assertThumbnailVault();
+      if (await vault.adapter.exists(THUMBNAIL_ROOT)) {
+        throw new Error("Thumbnail fixture already exists. Use a fresh disposable Vault");
+      }
+      const before = await vault.adapter.readBinary(`${THUMBNAIL_ASSETS}/thumbnail-before.png`);
+      if (await thumbnailDigest(before) !== THUMBNAIL_BEFORE) {
+        throw new Error("The fixture's original PNG digest changed");
+      }
+      await vault.createFolder(THUMBNAIL_ROOT);
+      this.thumbnailRefreshNote = await vault.create(THUMBNAIL_NOTE, THUMBNAIL_SENTINEL);
+      this.thumbnailRefreshFile = await vault.createBinary(THUMBNAIL_TARGET, before);
+      new Notice("Thumbnail fixture ready. Open Node Contents and observe the red PNG.");
+    } finally {
+      this.thumbnailRefreshBusy = false;
+    }
+  }
+
+  async overwriteThumbnailRefresh() {
+    if (this.thumbnailRefreshBusy) throw new Error("Thumbnail fixture preparation is already running");
+    this.thumbnailRefreshBusy = true;
+    try {
+      const vault = await this.assertThumbnailVault();
+      const target = vault.getAbstractFileByPath(THUMBNAIL_TARGET);
+      const note = vault.getAbstractFileByPath(THUMBNAIL_NOTE);
+      if (!(target instanceof TFile) || target !== this.thumbnailRefreshFile
+        || !(note instanceof TFile) || note !== this.thumbnailRefreshNote
+        || await vault.read(note) !== THUMBNAIL_SENTINEL) {
+        throw new Error("The exact prepared thumbnail and node note are required");
+      }
+      const replacement = await vault.adapter.readBinary(`${THUMBNAIL_ASSETS}/thumbnail-after.png`);
+      if (await thumbnailDigest(replacement) !== THUMBNAIL_AFTER) {
+        throw new Error("The fixture's replacement PNG digest changed");
+      }
+      const before = await vault.adapter.stat(THUMBNAIL_TARGET);
+      if (before?.type !== "file" || await thumbnailDigest(await vault.readBinary(target)) !== THUMBNAIL_BEFORE
+        || vault.getAbstractFileByPath(THUMBNAIL_TARGET) !== target
+        || vault.getAbstractFileByPath(THUMBNAIL_NOTE) !== note) {
+        throw new Error("The original thumbnail identity or bytes changed");
+      }
+      await vault.modifyBinary(target, replacement);
+      const after = await vault.adapter.stat(THUMBNAIL_TARGET);
+      if (after?.type !== "file" || await thumbnailDigest(await vault.readBinary(target)) !== THUMBNAIL_AFTER
+        || vault.getAbstractFileByPath(THUMBNAIL_TARGET) !== target) {
+        throw new Error("The same-path thumbnail did not read back as the replacement PNG");
+      }
+      new Notice(`Overwrote the same PNG. mtime ${before.mtime} → ${after.mtime}; inspect the open thumbnail.`, 12000);
+    } finally {
+      this.thumbnailRefreshBusy = false;
+    }
   }
 
   migrationPreviewFixtures() {

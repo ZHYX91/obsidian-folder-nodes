@@ -469,6 +469,25 @@
       ]
     },
     {
+      "id": "same-path-thumbnail-refresh",
+      "title": "Refresh the open Album thumbnail after rewriting the same PNG",
+      "surfaces": [
+        "desktop"
+      ],
+      "requiredCapabilities": {
+        "desktop": []
+      },
+      "steps": [
+        "In a fresh isolated Vault, run Prepare same-path thumbnail refresh fixture with the Folder Nodes acceptance provider. Open Thumbnail Refresh Fixture/Thumbnail Refresh Fixture.md and open its Node Contents. Show the Album and wait until Preview.png renders as a red square with a white cross. Capture that view before proceeding.",
+        "With the same Contents view kept open, run Overwrite the prepared thumbnail PNG in place once. Record the provider's original and replacement mtime and return to the same open view. Wait for the thumbnail to render blue with the same white cross and capture it before navigating, reopening Contents, or manually refreshing.",
+        "Confirm the Album still shows one Preview.png at the original location. After normal close, compare the original owner's synthetic output manifest against the replacement PNG asset digest and the unchanged node note."
+      ],
+      "expected": [
+        "The same TFile and original path receive the same-size replacement bytes, with a later modification time. The open Album visibly shows the new pixels without needing a reopen.",
+        "The provider prepares and rewrites the fixed sample only. A successful preparation or overwrite notice supplies input evidence, while the real Album render supplies the product result."
+      ]
+    },
+    {
       "id": "visual-edit-ownership",
       "title": "Bound icon and cover editing across concurrent changes and unload",
       "surfaces": [

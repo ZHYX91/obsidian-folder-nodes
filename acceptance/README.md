@@ -41,6 +41,14 @@ is safe but does not prove that a drop reached the service. **Save merge and con
 observations** records fixture files and replacement events without assigning a verdict. The
 `clip.mp4` file is an inert Album-tile placeholder, not a playable media sample.
 
+`same-path-thumbnail-refresh` prepares a separate node on request. Its two 96 × 96 PNG assets
+have equal lengths and different colors. Keep the original Contents view open while overwriting
+the original PNG. Use the observed pixels and the original owner's output manifest as evidence.
+The provider will refuse a pre-existing fixture, a different file object, or changed original bytes.
+For a supplemental Graph window check, use Obsidian's tab menu to move the Geometry subtree
+graph to a new window during `current-node-and-graph-geometry`. Record focus, expansion and
+viewport behavior in the actual popout.
+
 The Ranks fixture also includes Prior with rank 1 for a preceding product Move action. In reset
 cases, follow that move or a source reorder immediately with Merge, and record whether the real
 host cache still lagged; do not infer the timing from preparation. Existing target children may
