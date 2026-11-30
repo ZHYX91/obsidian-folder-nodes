@@ -406,6 +406,23 @@ describe("Placement and identity integration", () => {
       expect(view.contentEl.querySelector("[aria-label='Create missing Node Note']")).toBeNull();
     } finally { await view.onClose(); }
   });
+
+  it("names the current node actions after the Vault at its root and the folder below it", async () => {
+    const fake = new FakeObsidian("Field Notes");
+    fake.addFile("Field Notes.md");
+    const child = addNode(fake, "Projects");
+    const nodes = new NodeService(fake.app, () => structuredClone(DEFAULT_SETTINGS));
+    const view = makeView(fake, nodes);
+    try {
+      await view.onOpen();
+      for (const [folder, name] of [[fake.app.vault.getRoot(), fake.app.vault.getName()], [child, child.name]] as const) {
+        view.setFolder(folder.path);
+        expect(view.contentEl.querySelector(".folder-nodes-current-title")?.textContent).toBe(name);
+        const menu = view.contentEl.querySelector("button[data-folder-nodes-focus-key='header:menu']");
+        expect(menu?.getAttribute("aria-label")).toBe(t("moreActions", { name }));
+      }
+    } finally { await view.onClose(); }
+  });
 });
 
 describe("Node Graph rearrangement", () => {

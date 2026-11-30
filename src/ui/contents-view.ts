@@ -317,6 +317,7 @@ export class FolderNodeContentsView extends ItemView {
   private renderHeader(container: HTMLElement, folder: TFolder, hasSelectableContent: boolean): void {
     const header = container.createDiv({ cls: "folder-nodes-contents-header" });
     const folderPath = normalizeVaultPath(folder.path);
+    const displayName = folderPath === "" ? this.app.vault.getName() : folder.name;
     const currentIdentity = this.service.folderIdentity(folderPath);
     const managedNode = currentIdentity === "node";
     const identity = managedNode
@@ -327,9 +328,9 @@ export class FolderNodeContentsView extends ItemView {
     const resolved = managedNode ? this.visuals.resolve(folder) : null;
     if (resolved !== null && resolved.kind !== "fallback") {
       const visual = identity.createSpan({ cls: "folder-nodes-current-visual" });
-      renderVisual(visual, resolved, folderPath === "" ? this.app.vault.getName() : folder.name);
+      renderVisual(visual, resolved, displayName);
     }
-    const title = identity.createSpan({ cls: "folder-nodes-current-title", text: folderPath === "" ? this.app.vault.getName() : folder.name });
+    const title = identity.createSpan({ cls: "folder-nodes-current-title", text: displayName });
     title.setAttr("title", folderPath);
     if (currentIdentity === "conflict") title.createSpan({ cls: "folder-nodes-status-badge is-conflict", text: t("conflictStatus") });
     else if (currentIdentity === "incomplete") title.createSpan({ cls: "folder-nodes-status-badge is-incomplete", text: t("incompleteStatus") });
@@ -359,7 +360,7 @@ export class FolderNodeContentsView extends ItemView {
       setIcon(create, "folder-plus");
       create.addEventListener("click", () => this.actions.createChild(folder));
       create.dataset.folderNodesFocusKey = "header:create";
-      const more = actions.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("moreActions", { name: folder.name }) } });
+      const more = actions.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("moreActions", { name: displayName }) } });
       setIcon(more, "ellipsis");
       more.addEventListener("click", () => this.actions.nodeMenu(more, folder));
       more.dataset.folderNodesFocusKey = "header:menu";
