@@ -1,9 +1,101 @@
+import { createHash, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { runInNewContext } from "node:vm";
+import { TFile } from "obsidian";
 import { expect, it, vi } from "vitest";
 
 import { FakeObsidian } from "./fake-obsidian";
+
+const thumbnailProviderRoot = "acceptance/fixtures/.obsidian/plugins/folder-nodes-acceptance-provider";
+const thumbnailTarget = "Thumbnail Refresh Fixture/Preview.png";
+const thumbnailNote = "Thumbnail Refresh Fixture/Thumbnail Refresh Fixture.md";
+
+function thumbnailFixture() {
+  const fake = new FakeObsidian();
+  fake.addFile("Baseline.md", "Unrelated text\n");
+  const vault = fake.app.vault;
+  const notices: string[] = [];
+  const marker = { kind: "obsidian-plugin-acceptance-vault", schemaVersion: 3, pluginId: "folder-nodes",
+    state: "runtime-ready", runtimeReadiness: { expectedPlugins: [{ id: "folder-nodes" }] } };
+  const images = new Map(["before", "after"].map(phase => [
+    `.obsidian/plugins/folder-nodes-acceptance-provider/thumbnail-${phase}.png`,
+    Uint8Array.from(readFileSync(path.join(thumbnailProviderRoot, `thumbnail-${phase}.png`))).buffer,
+  ]));
+  let mtime = 100;
+  const modifyBinary = vi.fn(async (file: TFile, data: ArrayBuffer) => {
+    images.set(file.path, data);
+    mtime += 1;
+  });
+  Object.assign(vault, {
+    createBinary: async (path: string, data: ArrayBuffer) => {
+      images.set(path, data);
+      return fake.addFile(path, "");
+    },
+    readBinary: async (file: TFile) => images.get(file.path),
+    modifyBinary,
+  });
+  Object.assign(vault.adapter, {
+    read: async () => JSON.stringify(marker),
+    readBinary: async (path: string) => images.get(path),
+    stat: async () => ({ type: "file", mtime }),
+  });
+  const module = { exports: undefined as unknown };
+  runInNewContext(readFileSync(path.join(thumbnailProviderRoot, "main.js"), "utf8"), {
+    module, crypto: webcrypto,
+    require: () => ({ Plugin: class {}, TFile, Notice: class { public constructor(message: string) { notices.push(message); } } }),
+  });
+  const Provider = module.exports as new () => {
+    app: typeof fake.app;
+    prepareThumbnailRefresh(): Promise<void>;
+    overwriteThumbnailRefresh(): Promise<void>;
+  };
+  const provider = new Provider();
+  provider.app = fake.app;
+  return { provider, fake, notices, marker, images, modifyBinary };
+}
+
+it("overwrites only the original prepared TFile with a different same-size PNG", async () => {
+  const { provider, fake, notices, images, modifyBinary } = thumbnailFixture();
+  await provider.prepareThumbnailRefresh();
+  const originalFile = fake.requireFile(thumbnailTarget);
+  const originalPNG = new Uint8Array(images.get(thumbnailTarget)!);
+  const originalNotes = new Map(fake.contents);
+  expect(Buffer.from(originalPNG.subarray(0, 8)).toString("hex")).toBe("89504e470d0a1a0a");
+  await provider.overwriteThumbnailRefresh();
+  const changedPNG = new Uint8Array(images.get(thumbnailTarget)!);
+  expect(changedPNG.length).toBe(originalPNG.length);
+  expect(createHash("sha256").update(changedPNG).digest("hex"))
+    .toBe("be85649cbfcfaa2f44c9b40473daff0e02411bd87476274519945af96ec6d539");
+  expect(fake.requireFile(thumbnailTarget)).toBe(originalFile);
+  expect(fake.contents).toEqual(originalNotes);
+  expect(modifyBinary.mock.calls).toEqual([[originalFile, changedPNG.buffer]]);
+  expect(notices.at(-1)).toContain("mtime 100 → 101");
+  await expect(provider.overwriteThumbnailRefresh()).rejects.toThrow("identity or bytes changed");
+  expect(modifyBinary).toHaveBeenCalledTimes(1);
+});
+
+it.each(["note", "bytes", "file"])("refuses a changed prepared thumbnail %s before writing", async change => {
+  const { provider, fake, images, modifyBinary } = thumbnailFixture();
+  await provider.prepareThumbnailRefresh();
+  if (change === "note") fake.contents.set(thumbnailNote, "Different note\n");
+  if (change === "bytes") images.set(thumbnailTarget, new ArrayBuffer(8));
+  if (change === "file") {
+    fake.files.delete(thumbnailTarget);
+    fake.addFile(thumbnailTarget, "");
+  }
+  await expect(provider.overwriteThumbnailRefresh()).rejects.toThrow();
+  expect(modifyBinary).not.toHaveBeenCalled();
+});
+
+it("requires the isolated Folder Nodes marker before preparing the thumbnail", async () => {
+  const { provider, fake, marker, modifyBinary } = thumbnailFixture();
+  marker.pluginId = "number-suite";
+  await expect(provider.prepareThumbnailRefresh()).rejects.toThrow("isolated Folder Nodes");
+  expect(fake.files.has(thumbnailTarget)).toBe(false);
+  expect(fake.files.has(thumbnailNote)).toBe(false);
+  expect(modifyBinary).not.toHaveBeenCalled();
+});
 
 it("prepares the portable-name input only on request without changing baseline notes", async () => {
   const fake = new FakeObsidian();
