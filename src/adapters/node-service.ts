@@ -619,32 +619,36 @@ export class NodeService {
     let redundantLegacyNotes = 0;
     for (const [index, file] of files.entries()) {
       throwIfAborted(signal);
-      const source = await this.readCurrentSource(file);
-      const analysis = analyzeFolderNodesSource(source);
-      const resolution = resolveFolderNodesProperties(analysis.frontmatter, analysis.issues);
-      const hasFolderNodesData = resolution.canonicalPresent
-        || resolution.legacyKeysPresent.length > 0
-        || analysis.issues.length > 0;
-      if (resolution.canonicalPresent) canonicalPropertyNotes += 1;
-      if (resolution.legacyKeysPresent.length > 0) legacyPropertyNotes += 1;
-      if (resolution.redundantLegacyKeys.length > 0) redundantLegacyNotes += 1;
+      const source = await this.readPropertyScanSource(file);
+      if (source === null) {
+        conflicts.push({ path: file.path, messages: ["Open tabs contain different Markdown. Reconcile them and scan again."] });
+      } else {
+        const analysis = analyzeFolderNodesSource(source);
+        const resolution = resolveFolderNodesProperties(analysis.frontmatter, analysis.issues);
+        const hasFolderNodesData = resolution.canonicalPresent
+          || resolution.legacyKeysPresent.length > 0
+          || analysis.issues.length > 0;
+        if (resolution.canonicalPresent) canonicalPropertyNotes += 1;
+        if (resolution.legacyKeysPresent.length > 0) legacyPropertyNotes += 1;
+        if (resolution.redundantLegacyKeys.length > 0) redundantLegacyNotes += 1;
 
-      if (hasFolderNodesData && !this.isCanonicalFile(file)) {
-        nonCanonical.push({
-          path: file.path,
-          messages: [
-            "Folder Nodes properties are only migrated on canonical Node Notes",
-            ...resolution.issues.map(({ message }) => message),
-          ],
-        });
-      } else if (resolution.issues.length > 0) {
-        conflicts.push({ path: file.path, messages: resolution.issues.map(({ message }) => message) });
-      } else if (resolution.legacyKeysPresent.length > 0) {
-        changes.push({
-          path: file.path,
-          sourceFingerprint: sourceFingerprint(source),
-          summary: `${resolution.legacyKeysPresent.join(", ")} → ${FOLDER_NODES_PROPERTY}`,
-        });
+        if (hasFolderNodesData && !this.isCanonicalFile(file)) {
+          nonCanonical.push({
+            path: file.path,
+            messages: [
+              "Folder Nodes properties are only migrated on canonical Node Notes",
+              ...resolution.issues.map(({ message }) => message),
+            ],
+          });
+        } else if (resolution.issues.length > 0) {
+          conflicts.push({ path: file.path, messages: resolution.issues.map(({ message }) => message) });
+        } else if (resolution.legacyKeysPresent.length > 0) {
+          changes.push({
+            path: file.path,
+            sourceFingerprint: sourceFingerprint(source),
+            summary: `${resolution.legacyKeysPresent.join(", ")} → ${FOLDER_NODES_PROPERTY}`,
+          });
+        }
       }
 
       const rawIcon: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.[ICON_PROPERTY];
@@ -1223,9 +1227,10 @@ export class NodeService {
       }
       this.assertActive();
       this.assertEntryIdentity(state.parent, state.parentPath, TFolder);
+      const currentChildren = new Set(state.parent.children);
       if (this.getCanonicalFile(state.parentPath) !== state.parentNote
         || state.parent.children.length !== state.expectedChildren.length
-        || state.expectedChildren.some((child) => !state.parent.children.includes(child))) {
+        || state.expectedChildren.some((child) => !currentChildren.has(child))) {
         throw new Error(`Ordering structure changed: ${state.parentPath}`);
       }
       for (const binding of state.bindings) this.assertOrderBinding(binding, state.sources.get(binding.file)!);
@@ -1499,6 +1504,14 @@ export class NodeService {
     return target?.currentSource() ?? this.app.vault.cachedRead(file);
   }
 
+  private async readPropertyScanSource(file: TFile): Promise<string | null> {
+    const [first, ...peers] = this.openMarkdownTargets(file.path);
+    if (first === undefined) return this.app.vault.cachedRead(file);
+    if (first.file !== file) return null;
+    const source = first.currentSource();
+    return peers.every((target) => target.file === file && target.currentSource() === source) ? source : null;
+  }
+
   private async applyFileChange(
     file: TFile,
     path: string,
@@ -1574,8 +1587,8 @@ export class NodeService {
     return { before, after };
   }
 
-  private findOpenMarkdownTarget(file: TFile, path: string): OpenMarkdownTarget | null {
-    const targets = this.app.workspace.getLeavesOfType("markdown").flatMap((leaf) => {
+  private openMarkdownTargets(path: string): OpenMarkdownTarget[] {
+    return this.app.workspace.getLeavesOfType("markdown").flatMap((leaf) => {
       const view = leaf.view as typeof leaf.view & {
         file?: TFile | null;
         editor?: Editor;
@@ -1604,6 +1617,10 @@ export class NodeService {
         requestSave: () => view.requestSave?.(),
       }];
     });
+  }
+
+  private findOpenMarkdownTarget(file: TFile, path: string): OpenMarkdownTarget | null {
+    const targets = this.openMarkdownTargets(path);
     if (targets.length > 1) {
       throw new FolderNodesError("structural_note_multiple_editors", { path });
     }

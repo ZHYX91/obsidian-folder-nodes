@@ -36,6 +36,55 @@ function markdownEditorLeaf(file: ReturnType<FakeObsidian["requireFile"]>, initi
 }
 
 describe("NodeService structural safety", () => {
+  it("scans unrelated split notes with matching buffers and migrates a separate canonical note", async () => {
+    const fake = new FakeObsidian();
+    fake.addFolder("A");
+    const plain = fake.addFile("plain.md", "ordinary body");
+    const legacy = fake.addFile("A/A.md", "---\nfolderNodeHidden: true\n---\nnode body");
+    const leaves = [markdownEditorLeaf(plain, "ordinary body"), markdownEditorLeaf(plain, "ordinary body")];
+    fake.app.workspace.getLeavesOfType = () => leaves.map(({ leaf }) => leaf) as never;
+    const nodes = service(fake);
+
+    const preview = await nodes.scanPropertiesAsync();
+    expect(preview.conflicts).toEqual([]);
+    expect(preview.changes.map(({ path }) => path)).toEqual([legacy.path]);
+    await nodes.migrateProperties(preview);
+    expect(fake.contents.get(legacy.path)).toContain("hidden=true");
+    expect(fake.contents.get(plain.path)).toBe("ordinary body");
+  });
+
+  it("reports divergent split buffers by path while continuing to scan other notes", async () => {
+    const fake = new FakeObsidian();
+    fake.addFolder("A");
+    const plain = fake.addFile("plain.md", "ordinary body");
+    const legacy = fake.addFile("A/A.md", "---\nfolderNodeHidden: true\n---\nnode body");
+    const leaves = [markdownEditorLeaf(plain, "first unsaved body"), markdownEditorLeaf(plain, "second unsaved body")];
+    fake.app.workspace.getLeavesOfType = () => leaves.map(({ leaf }) => leaf) as never;
+    const nodes = service(fake);
+
+    const preview = await nodes.scanPropertiesAsync();
+    expect(preview.conflicts).toEqual([expect.objectContaining({ path: plain.path })]);
+    expect(preview.changes.map(({ path }) => path)).toEqual([legacy.path]);
+    await expect(nodes.migrateProperties(preview)).rejects.toThrow("blocking conflicts");
+    expect(fake.contents.get(legacy.path)).toContain("folderNodeHidden");
+  });
+
+  it("continues to refuse structural writes to matching split editors", async () => {
+    const fake = new FakeObsidian();
+    fake.addFolder("A");
+    const source = "---\nfolderNodeHidden: true\n---\nnode body";
+    const note = fake.addFile("A/A.md", source);
+    const leaves = [markdownEditorLeaf(note, source), markdownEditorLeaf(note, source)];
+    fake.app.workspace.getLeavesOfType = () => leaves.map(({ leaf }) => leaf) as never;
+    const nodes = service(fake);
+
+    const preview = await nodes.scanPropertiesAsync();
+    expect(preview.changes.map(({ path }) => path)).toEqual([note.path]);
+    await expect(nodes.migrateProperties(preview)).rejects.toThrow();
+    expect(leaves.map(({ value }) => value())).toEqual([source, source]);
+    expect(fake.contents.get(note.path)).toBe(source);
+  });
+
   it.each(['related: "[[A/A]]"', 'related: ["[[A#Heading|Alias]]"]', 'related: "\\u005B\\u005BA/A\\u005D\\u005D"'])(
     "rejects a transferred property link before any merge mutation: %s", async (property) => {
       for (const inChild of [false, true]) {

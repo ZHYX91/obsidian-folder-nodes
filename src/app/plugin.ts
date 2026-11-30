@@ -31,7 +31,7 @@ import {
   SettingsSaveCoordinator,
   type SettingsSaveState,
 } from "../shared/settings-save-coordinator";
-import { FolderNodeContentsView, CONTENTS_VIEW_TYPE, type ContentsMenuAnchor } from "../ui/contents-view";
+import { FolderNodeContentsView, CONTENTS_VIEW_TYPE, isAlbumFile, type ContentsMenuAnchor } from "../ui/contents-view";
 import { CONTENTS_MENU_SOURCE } from "../ui/contents-interactions";
 import { MigrationModal } from "../ui/migration-modal";
 import { NodeActionsModal, type NodeAction, type NodeActionSurface } from "../ui/node-actions-modal";
@@ -553,6 +553,9 @@ export default class FolderNodesPlugin extends Plugin {
   }
 
   private registerEvents(): void {
+    this.registerEvent(this.app.vault.on("modify", (file) => {
+      if (file instanceof TFile && isAlbumFile(file)) this.refreshVisuals(file.path, "album");
+    }));
     this.registerEvent(this.app.vault.on("create", (entry) => {
       if (entry instanceof TFile) this.metadataFingerprints.set(entry.path, this.metadataFingerprint(entry));
       if (this.service.consumeExpectedEvent("create", entry.path)) { this.refreshVisuals(entry.path); return; }
@@ -1316,14 +1319,15 @@ export default class FolderNodesPlugin extends Plugin {
   }
 
   private applyRefresh(batch: RefreshBatch): void {
-    const explorerAffected = batch.full || [...batch.paths].some((path) =>
+    const contentsOnly = batch.reasons.size === 1 && batch.reasons.has("album");
+    const explorerAffected = batch.full || !contentsOnly && [...batch.paths].some((path) =>
       isCanonicalNodeNote(path, this.service.rootNotePath()) || this.service.getFolder(path) !== null);
     if (explorerAffected) this.explorer.refresh();
     else if (batch.reasons.has("active-leaf")) this.explorer.refreshActiveState();
     for (const leaf of this.app.workspace.getLeavesOfType(CONTENTS_VIEW_TYPE)) {
       if (leaf.view instanceof FolderNodeContentsView) leaf.view.refresh(batch.full ? undefined : batch.paths);
     }
-    this.refreshExtensionViews(batch);
+    if (!contentsOnly) this.refreshExtensionViews(batch);
   }
 
   protected refreshExtensionViews(batch: RefreshBatch): void {

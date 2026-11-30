@@ -3,7 +3,9 @@
 ## 0.14.1 - 2026-11-30
 
 - Keep revealed contents and album pages when switching between notes in the same folder. Preserve keyboard focus during refresh and keep thumbnails clickable while previews load.
+- Refresh the open album when a media file changes in place, keeping revealed pages and focus. Restore keyboard focus after expanding a graph branch in a pop-out window.
 - Apply ordering and structural property changes against the current Reading pane, preserving note text and rolling back earlier writes if a later step fails and the saved content still matches.
+- Let Health and property migration preview scan notes whose open tabs agree. Report notes with different open contents as individual conflicts.
 - Leave modified tab-navigation shortcuts available to Obsidian in settings.
 - Explain graph rearrangement, selection-based node creation and album copy options in all twelve guides.
 

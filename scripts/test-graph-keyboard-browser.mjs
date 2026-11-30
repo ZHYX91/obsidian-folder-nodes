@@ -6,6 +6,17 @@ await withBrowserFixture({
   stylesheet: "src/ui/node-graph.css",
   ready: "Boolean(window.graphKeyboard)",
 }, async ({ send, evaluate }) => {
+  for (const kind of ["dom-handle", "overlay-handle"]) {
+    const before = await evaluate(`window.graphKeyboard.prepare("${kind}", "unbound", {language: "en", width: 680, secondaryWindow: true})`);
+    assert.ok(before.focused && before.foreignTarget, `${kind} must be focused in a genuinely independent realm`);
+    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+    await send("Input.dispatchKeyEvent", { ...enter, type: "keyDown", text: "\r", unmodifiedText: "\r" });
+    await send("Input.dispatchKeyEvent", { ...enter, type: "keyUp" });
+    const after = await evaluate("window.graphKeyboard.state()");
+    assert.notEqual(after.expanded, before.expanded, `${kind} did not toggle in the secondary window`);
+    assert.equal(after.handleFocused, true, `${kind} did not restore focus in the secondary window`);
+  }
+  await evaluate("window.graphKeyboard.close()");
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 1, mobile: false });
   for (const language of ["ar", "de"]) {
     await evaluate(`window.graphKeyboard.prepare("dom", "unbound", {language: "${language}", width: 360})`);

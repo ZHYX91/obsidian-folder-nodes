@@ -86,6 +86,11 @@ interface ContentsRenderState { focusKey: string | null; neighbors: string[]; sc
 
 export const CONTENTS_VIEW_TYPE = "folder-nodes-contents";
 
+export function isAlbumFile(file: TFile): boolean {
+  const extension = file.extension.toLocaleLowerCase();
+  return IMAGE_EXTENSIONS.has(extension) || VIDEO_EXTENSIONS.has(extension);
+}
+
 export class FolderNodeContentsView extends ItemView {
   private folderPath = "";
   private readonly renderExtensions = new Map<string, () => void>();
@@ -208,11 +213,11 @@ export class FolderNodeContentsView extends ItemView {
       const targetFolder = this.service.getFolder(targetPath);
       return { kind: targetFolder === null ? "missing-folder" : "conflict", entry };
     }));
-    const album = this.sortAlbumEntries(directFiles.filter((entry) => this.isAlbumEntry(entry)));
+    const album = this.sortAlbumEntries(directFiles.filter(isAlbumFile));
     const pendingPaths = new Set(pendingNotes.map((entry) => entry.path));
     const ordinaryFiles: (TFile | TFolder)[] = [
       ...childFolders.filter((entry) => currentIgnored || this.service.isIgnoredPath(entry.path)),
-      ...directFiles.filter((entry) => !this.isAlbumEntry(entry) && !pendingPaths.has(entry.path)),
+      ...directFiles.filter((entry) => !isAlbumFile(entry) && !pendingPaths.has(entry.path)),
     ].sort((a, b) => compareNaturalNames(a.name, b.name));
     this.selectableKinds = new Map([
       ...album.map((entry): [string, "media"] => [entry.path, "media"]),
@@ -575,11 +580,6 @@ export class FolderNodeContentsView extends ItemView {
       }
     }
     this.more(section, entries.length, "files");
-  }
-
-  private isAlbumEntry(file: TFile): boolean {
-    const extension = file.extension.toLocaleLowerCase();
-    return IMAGE_EXTENSIONS.has(extension) || VIDEO_EXTENSIONS.has(extension);
   }
 
   private renderStaticImage(file: TFile, preview: HTMLElement): void {
