@@ -332,7 +332,7 @@ describe("Placement and identity integration", () => {
 
   it("uses one Explorer gap and anchors the final gap after the expanded subtree", async () => {
     const fake = new FakeObsidian();
-    fake.addFile("Vault.md", "", { "folder-nodes": ["order=manual"] });
+    fake.addFile("Vault.md", "---\nfolder-nodes:\n  - order=manual\n---\n");
     for (const [index, path] of ["C", "A", "B"].entries()) addNode(fake, path, [`rank=${(index + 1) * 1024}`]);
     addNode(fake, "B/Child");
     const nodes = new NodeService(fake.app, () => structuredClone(DEFAULT_SETTINGS));
@@ -366,10 +366,13 @@ describe("Placement and identity integration", () => {
       hover("B", 39);
       expect(titles.get("B")!.parentElement!.classList.contains("folder-nodes-drop-after")).toBe(true);
       expect(titles.get("B")!.classList.contains("folder-nodes-drop-after")).toBe(false);
+      titles.get("B")!.dispatchEvent(dragEvent("drop", 39));
+      await vi.waitFor(() => expect(nodes.children("").map(({ childPath }) => childPath)).toEqual(["A", "B", "C"]));
+      titles.get("C")!.dispatchEvent(dragEvent("dragstart"));
       hover("B", 1);
       fake.remove("B");
       addNode(fake, "B", ["rank=2048"]);
-      titles.get("B")!.dispatchEvent(dragEvent("drop"));
+      titles.get("B")!.dispatchEvent(dragEvent("drop", 1));
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(errors).toHaveBeenCalledOnce();
       expect(fake.renames).toEqual([]);
@@ -409,18 +412,24 @@ describe("Placement and identity integration", () => {
 });
 
 describe("Node Graph rearrangement", () => {
-  async function graphPlacement() {
+  const modalButton = (text: string) => [...document.body.querySelectorAll("button")].find((button) => button.textContent === text)!;
+
+  async function graphPlacement(revealHidden = () => false) {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md", "---\nfolder-nodes:\n  - order=manual\n---\n", { "folder-nodes": ["order=manual"] });
-    addNode(fake, "A", ["rank=1024"]);
+    addNode(fake, "A", ["rank=1024", "order=manual"]);
+    addNode(fake, "A/X", ["rank=1024"]);
+    addNode(fake, "A/Y", ["rank=2048"]);
+    addNode(fake, "A/Z", ["rank=3072"]);
     const b = addNode(fake, "B", ["rank=2048"]);
     const settings = structuredClone(DEFAULT_SETTINGS);
-    const nodes = new NodeService(fake.app, () => settings);
+    const nodes = new NodeService(fake.app, () => settings, revealHidden);
     const entry = (path: string, label: string, parentPath: string | null, notePath: string): NodeGraphIndexRecord =>
       ({ path, label, parentPath, notePath, visual: visual.resolve() });
     const records = [
       entry("", "Vault", null, "Vault.md"), entry("A", "A", "", "A/A.md"),
       entry("B", "B", "", "B/B.md"),
+      entry("A/X", "X", "A", "A/X/X.md"), entry("A/Y", "Y", "A", "A/Y/Y.md"), entry("A/Z", "Z", "A", "A/Z/Z.md"),
     ];
     const view = new FolderNodeGraphView({ app: fake.app } as never, nodes, {
       getSettings: () => settings.nodeGraph,
@@ -428,6 +437,7 @@ describe("Node Graph rearrangement", () => {
       placement: nodes,
     });
     await view.onOpen();
+    view.contentEl.querySelector<HTMLButtonElement>('[data-node-path="A"] .folder-nodes-node-graph-node-expand-handle')!.click();
     const mode = view.contentEl.querySelector<HTMLButtonElement>(".folder-nodes-node-graph-rearrange")!;
     const card = (path: string) => view.contentEl.querySelector<HTMLElement>(`[data-node-path="${path}"]`)!;
     const handle = (path: string) => card(path).querySelector<HTMLButtonElement>(".folder-nodes-node-graph-node-body")!;
@@ -467,7 +477,6 @@ describe("Node Graph rearrangement", () => {
       expect(g.drop("B", "A", 50)).toBe("move");
       expect(document.body.textContent).toContain("Move B to A/B?");
       expect(g.fake.renames).toEqual([]);
-      const modalButton = (text: string) => [...document.body.querySelectorAll("button")].find((button) => button.textContent === text)!;
       modalButton("Cancel").click();
       expect(g.fake.renames).toEqual([]);
       expect(g.drop("B", "A", 50)).toBe("move");
@@ -475,6 +484,79 @@ describe("Node Graph rearrangement", () => {
       await vi.waitFor(() => expect(g.fake.files.get("A/B")).toBe(g.b));
       expect(g.fake.contents.has("A/B/B.md")).toBe(true);
       expect(g.fake.renames).toEqual([{ from: "B", to: "A/B" }]);
+    } finally { await g.view.onClose(); }
+  });
+
+  it("confirms a move back into the host Vault root", async () => {
+    const g = await graphPlacement();
+    try {
+      g.mode.click();
+      g.settings.nodeGraph.allowNodeReparenting = true;
+      expect(g.drop("A/X", "", 50)).toBe("move");
+      const confirm = modalButton("Confirm");
+      confirm.click();
+      await vi.waitFor(() => expect(g.fake.renames).toEqual([{ from: "A/X", to: "X" }]));
+    } finally { await g.view.onClose(); }
+  });
+
+  it.each(["A/X", "A/Y", "B", "A"])("rejects confirmation after %s is hidden", async (path) => {
+    const g = await graphPlacement();
+    try {
+      g.mode.click();
+      g.settings.nodeGraph.allowNodeReparenting = true;
+      expect(g.drop("B", "A/Y", 15)).toBe("move");
+      await g.nodes.setNodeHidden(g.fake.requireFolder(path), true);
+      const before = new Map(g.fake.contents);
+      const confirm = modalButton("Confirm");
+      confirm.click();
+      await vi.waitFor(() => expect(confirm.disabled).toBe(false));
+      expect(g.fake.contents).toEqual(before);
+      expect(g.fake.renames).toEqual([]);
+    } finally { await g.view.onClose(); }
+  });
+
+  it("rechecks a confirmed gap after an earlier operation hides a neighbor", async () => {
+    const g = await graphPlacement();
+    try {
+      g.mode.click();
+      g.settings.nodeGraph.allowNodeReparenting = true;
+      expect(g.drop("B", "A/Y", 15)).toBe("move");
+      const original = g.fake.contents.get("B/B.md");
+      const place = vi.spyOn(g.nodes, "placeNode");
+      const hide = g.nodes.setNodeHidden(g.fake.requireFolder("A/X"), true);
+      const confirm = modalButton("Confirm");
+      confirm.click();
+      expect(place).toHaveBeenCalledOnce();
+      await hide;
+      await vi.waitFor(() => expect(confirm.disabled).toBe(false));
+      expect(g.fake.contents.get("B/B.md")).toBe(original);
+      expect(g.fake.renames).toEqual([]);
+    } finally { await g.view.onClose(); }
+  });
+
+  it.each(["B", "A/Z"])("rolls back %s after a neighboring anchor disappears during the rank write", async (path) => {
+    let revealHidden = true;
+    const g = await graphPlacement(() => revealHidden);
+    try {
+      await g.nodes.setNodeHidden(g.fake.requireFolder("A/X"), true);
+      const before = new Map(g.fake.contents);
+      const sourceNote = g.nodes.getCanonicalFile(path)!;
+      const place = vi.spyOn(g.nodes, "placeNode");
+      g.fake.app.vault.on("modify", (file) => {
+        if (file === sourceNote) revealHidden = false;
+      });
+      g.mode.click();
+      g.settings.nodeGraph.allowNodeReparenting = true;
+      expect(g.drop(path, "A/Y", 15)).toBe("move");
+      if (path === "B") {
+        const confirm = modalButton("Confirm");
+        confirm.click();
+      }
+      expect(place).toHaveBeenCalledOnce();
+      await expect(place.mock.results[0]!.value).rejects.toThrow("insertion position is stale");
+      expect(revealHidden).toBe(false);
+      expect(g.fake.contents).toEqual(before);
+      expect(g.fake.renames).toEqual([]);
     } finally { await g.view.onClose(); }
   });
 
@@ -486,7 +568,7 @@ describe("Node Graph rearrangement", () => {
       expect(g.drop("B", "A", 50)).toBe("move");
       g.fake.remove("A");
       addNode(g.fake, "A");
-      const confirm = [...document.body.querySelectorAll("button")].find((button) => button.textContent === "Confirm")!;
+      const confirm = modalButton("Confirm");
       confirm.click();
       await vi.waitFor(() => expect(confirm.disabled).toBe(false));
       expect(g.fake.renames).toEqual([]);
@@ -500,7 +582,7 @@ describe("Node Graph rearrangement", () => {
       g.settings.nodeGraph.allowNodeReparenting = true;
       expect(g.drop("B", "A", 50)).toBe("move");
       g.settings.nodeGraph.allowNodeReparenting = false;
-      const confirm = [...document.body.querySelectorAll("button")].find((button) => button.textContent === "Confirm")!;
+      const confirm = modalButton("Confirm");
       confirm.click();
       await vi.waitFor(() => expect(confirm.disabled).toBe(false));
       expect(g.fake.renames).toEqual([]);

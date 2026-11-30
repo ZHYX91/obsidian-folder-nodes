@@ -16,7 +16,7 @@ import {
 } from "./contents-interactions";
 import { formatError, interfaceTextDirection, resolvedLanguage, t } from "./i18n";
 import { compareNaturalNames } from "../core/ordering";
-import { dirname, isCanonicalNodeNote, normalizeVaultPath } from "../core/paths";
+import { dirname, isCanonicalNodeNote, normalizeVaultPath, vaultEntryPath } from "../core/paths";
 import type { FileIdentity, FolderIdentity } from "../core/identity";
 import type { ChildOrderRecord, FolderNodeHiddenState, NodeVisual } from "../core/types";
 import { gapAfter, gapBefore, insertionMarker, isGapVisible, type PlacementIntent, type PlacementPreview } from "../core/placement";
@@ -53,7 +53,7 @@ interface ContentsService {
   openFolderNode(path: string, newLeaf?: boolean): Promise<void>;
   previewPlacement(sourcePath: string, intent: PlacementIntent): PlacementPreview;
   placeNode(folder: TFolder, intent: PlacementIntent): Promise<TFolder>;
-  moveFile(file: TFile, targetFolderPath: string, binding?: { readonly sourcePath: string; readonly target: TFolder; readonly targetPath: string }): Promise<void>;
+  moveFile(file: TFile, targetFolderPath: string, binding?: { readonly sourcePath: string; readonly target: TFolder }): Promise<void>;
 }
 
 interface ContentsVisuals { resolve(folder: TFolder): NodeVisual; }
@@ -906,7 +906,6 @@ export class FolderNodeContentsView extends ItemView {
 
   private bindContentDropTarget(element: HTMLElement, targetFolderPath: string): void {
     const target = this.service.getFolder(targetFolderPath);
-    const targetPath = target?.path;
     element.addEventListener("dragover", (event) => {
       if (this.draggedContent === null) return;
       event.preventDefault();
@@ -928,12 +927,12 @@ export class FolderNodeContentsView extends ItemView {
       event.stopPropagation();
       this.clearContentDrag();
       if (source.file.path !== source.path || this.service.getFile(source.path) !== source.file
-        || target === null || targetPath === undefined || target.path !== targetPath
-        || normalizeVaultPath(target.path) !== normalizeVaultPath(targetFolderPath) || this.service.getFolder(targetFolderPath) !== target) {
+        || target === null || vaultEntryPath(target.path) !== vaultEntryPath(targetFolderPath)
+        || this.service.getFolder(targetFolderPath) !== target) {
         this.actions.reportError(new Error(t("errorStalePlacement")));
         return;
       }
-      this.finishDrop(this.service.moveFile(source.file, targetFolderPath, { sourcePath: source.path, target, targetPath }));
+      this.finishDrop(this.service.moveFile(source.file, targetFolderPath, { sourcePath: source.path, target }));
     });
   }
 

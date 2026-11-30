@@ -18,7 +18,7 @@ import { analyzeFolderNodesSource, createNodeDocument, patchFolderNodesFrontmatt
 import { resolveLeafTarget } from "../core/leaf-target";
 import { scanMigrationAsync, type VaultInventory } from "../core/migration";
 import { compareChildren, materializeManualOrder, naturalOrder, planInsert } from "../core/ordering";
-import { basename, childVaultPath, dirname, isCanonicalNodeNote, isDescendantPath, isSameVaultName, isSameVaultPath, nodeNotePath, normalizeVaultPath, sanitizeNewNodeName, sanitizeNodeName, validateFileName } from "../core/paths";
+import { basename, childVaultPath, dirname, isCanonicalNodeNote, isDescendantPath, isSameVaultName, isSameVaultPath, nodeNotePath, normalizeVaultPath, sanitizeNewNodeName, sanitizeNodeName, validateFileName, vaultEntryPath } from "../core/paths";
 import { insertionIndex, type PlacementIntent, type PlacementPreview } from "../core/placement";
 import {
   FOLDER_NODES_PROPERTY,
@@ -73,7 +73,6 @@ export interface VisualEditBinding {
 export interface FileMoveBinding {
   readonly sourcePath: string;
   readonly target: TFolder;
-  readonly targetPath: string;
 }
 
 export class NodeService {
@@ -508,12 +507,9 @@ export class NodeService {
     const sourcePath = binding?.sourcePath ?? file.path;
     const normalizedTarget = normalizeVaultPath(targetFolderPath);
     const target = binding?.target ?? this.getFolder(normalizedTarget);
-    const targetPath = binding?.targetPath ?? target?.path;
     const assertTarget = () => {
-      if (target === null || targetPath === undefined) throw new Error(`Unknown target folder: ${targetFolderPath}`);
-      if (target.path !== targetPath || normalizeVaultPath(targetPath) !== normalizedTarget || this.getFolder(normalizedTarget) !== target) {
-        throw new Error(`Vault entry identity changed during operation: ${targetFolderPath}`);
-      }
+      if (target === null) throw new Error(`Unknown target folder: ${targetFolderPath}`);
+      this.assertEntryIdentity(target, normalizedTarget, TFolder);
     };
     return this.exclusive(async () => {
       this.assertEntryIdentity(file, sourcePath, TFile);
@@ -935,8 +931,8 @@ export class NodeService {
     this.assertEntryIdentity(sourceNote, sourceNotePath, TFile);
     if (sourceNote.parent !== folder) throw new Error(`Node Note source changed during operation: ${sourceNotePath}`);
     if (targetParent !== null) this.assertEntryIdentity(targetParent, parentPath, TFolder);
-    if (oldParentPath === parentPath) return folder;
     if (stillAllowed?.() === false) throw new Error("The insertion position is stale; retry the drag");
+    if (oldParentPath === parentPath) return folder;
     this.assertActive();
     this.expectEvent("rename", nextPath, sourcePath, true);
     await this.app.fileManager.renameFile(folder, nextPath);
@@ -1646,11 +1642,9 @@ export class NodeService {
     path: string,
     kind: abstract new (...args: never[]) => T,
   ): void {
-    // The host exposes the Vault root through getRoot(); its path can be "/" while our ordering paths use "".
-    const root = path === "" || path === "/";
-    const current = root ? this.app.vault.getRoot() : this.app.vault.getAbstractFileByPath(normalizeVaultPath(path));
-    const samePath = root ? entry.path === "" || entry.path === "/" : entry.path === path;
-    if (!(entry instanceof kind) || !samePath || current !== entry) {
+    const expectedPath = vaultEntryPath(path);
+    const current = expectedPath === "" ? this.app.vault.getRoot() : this.app.vault.getAbstractFileByPath(expectedPath);
+    if (!(entry instanceof kind) || vaultEntryPath(entry.path) !== expectedPath || current !== entry) {
       throw new Error(`Vault entry identity changed during operation: ${path}`);
     }
   }

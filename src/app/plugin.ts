@@ -1119,7 +1119,7 @@ export default class FolderNodesPlugin extends Plugin {
 
   private promptMoveFile(file: TFile): void {
     this.promptEntryAction(file, t("moveFile"), file.parent?.path ?? "",
-      (targetPath) => this.service.moveFile(file, targetPath === "/" ? "" : targetPath));
+      (targetPath) => this.service.moveFile(file, targetPath));
   }
 
   private confirmDeleteFile(file: TFile): void {
@@ -1275,12 +1275,12 @@ export default class FolderNodesPlugin extends Plugin {
 
   private promptMove(folder: TFolder): void {
     this.promptEntryAction(folder, t("move"), folder.parent?.path ?? "",
-      (targetPath) => this.service.moveNode(folder, targetPath === "/" ? "" : targetPath));
+      (targetPath) => this.service.moveNode(folder, targetPath));
   }
 
   private promptMerge(folder: TFolder): void {
     this.promptEntryAction(folder, t("merge"), "", (targetPath) => {
-      const target = this.service.getFolder(targetPath === "/" ? "" : targetPath);
+      const target = this.service.getFolder(targetPath);
       if (target === null) throw new Error(`Unknown target node: ${targetPath}`);
       return this.service.mergeNode(folder, target);
     });

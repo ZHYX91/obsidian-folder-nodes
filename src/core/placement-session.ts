@@ -1,3 +1,4 @@
+import { vaultEntryPath } from "./paths";
 import type { PlacementIntent } from "./placement";
 
 /** A drag owns objects as well as paths; a replacement at the same path is not its target. */
@@ -12,13 +13,13 @@ export class PlacementSession<T extends { path: string }> {
   public start(source: T): void {
     this.clear();
     this.source = source;
-    this.sourcePath = source.path;
+    this.sourcePath = vaultEntryPath(source.path);
   }
 
   public preview(intent: PlacementIntent): boolean {
     this.intent = null;
     this.bindings = [];
-    if (this.source === null || this.resolve(this.sourcePath) !== this.source || this.source.path !== this.sourcePath) return false;
+    if (this.source === null || this.resolve(this.sourcePath) !== this.source || vaultEntryPath(this.source.path) !== this.sourcePath) return false;
     const paths = intent.kind === "move-into" ? [intent.parentPath]
       : [intent.gap.parentPath, intent.gap.previousSiblingPath, intent.gap.nextSiblingPath];
     for (const path of paths) {
@@ -33,19 +34,26 @@ export class PlacementSession<T extends { path: string }> {
 
   /** Crossing between descendants of one target does not grant a new ownership claim on the same gap. */
   public continuePreview(intent: PlacementIntent): boolean {
-    if (this.intent !== null && JSON.stringify(intent) === JSON.stringify(this.intent)) return this.ownsBindings();
+    if (this.matchesIntent(intent)) return this.ownsBindings();
     return this.preview(intent);
   }
 
   public commit(intent: PlacementIntent): { source: T; intent: PlacementIntent } | null {
-    if (this.source === null || this.intent === null || JSON.stringify(intent) !== JSON.stringify(this.intent)) return null;
+    if (this.source === null || this.intent === null || !this.matchesIntent(intent)) return null;
     if (!this.ownsBindings()) return null;
     return { source: this.source, intent: this.intent };
   }
 
+  private matchesIntent(intent: PlacementIntent): boolean {
+    const previous = this.intent;
+    if (intent.kind === "move-into") return previous?.kind === "move-into" && previous.parentPath === intent.parentPath;
+    return previous?.kind === "insert" && previous.gap.parentPath === intent.gap.parentPath
+      && previous.gap.previousSiblingPath === intent.gap.previousSiblingPath && previous.gap.nextSiblingPath === intent.gap.nextSiblingPath;
+  }
+
   private ownsBindings(): boolean {
-    return this.source !== null && this.resolve(this.sourcePath) === this.source && this.source.path === this.sourcePath
-      && this.bindings.every(({ path, entry }) => this.resolve(path) === entry && entry.path === path);
+    return this.source !== null && this.resolve(this.sourcePath) === this.source && vaultEntryPath(this.source.path) === this.sourcePath
+      && this.bindings.every(({ path, entry }) => this.resolve(path) === entry && vaultEntryPath(entry.path) === vaultEntryPath(path));
   }
 
   public clear(): void {
