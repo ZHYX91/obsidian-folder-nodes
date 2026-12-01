@@ -22,6 +22,17 @@ await withBrowserFixture({
   };
 
   await call("prepare");
+  const handle = await evaluate(`(() => {
+    const current = document.querySelector(".folder-nodes-current");
+    const icon = current.querySelector(".folder-nodes-current-visual");
+    const box = icon.getBoundingClientRect();
+    return { width: box.width, align: getComputedStyle(current).justifyContent,
+      overflow: getComputedStyle(current).overflow, iconOverflow: getComputedStyle(icon).overflow };
+  })()`);
+  assert.equal(handle.width, 40);
+  assert.equal(handle.align, "flex-start");
+  assert.equal(handle.overflow, "hidden");
+  assert.equal(handle.iconOverflow, "hidden");
   const { sort } = await call("geometry");
   await enter("album:sort");
   assert.deepEqual(await call("menuAnchor"), { x: sort.left, y: sort.bottom, width: sort.width, mainDocument: true });
