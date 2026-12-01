@@ -407,6 +407,7 @@ export const ja: Readonly<Record<TranslationKey, string>> = {
   "errorSelectionSourceChanged": "作成中に元のノートが変更されたため中止しました。",
   "errorSelectionTableChanged": "作成中にテーブル構造が変わったため中止しました。",
   "errorSelectionEditorChanged": "作成中に元のエディターが変わったため中止しました。",
+  "errorClipboardWindowUnavailable": "このウィンドウではクリップボードを使用できません。ノード内容ビューを開き直して、もう一度お試しください。",
   "errorSelectionLinkNotApplied": "エディターでリンクへの置き換えを確認できませんでした。",
   "errorSelectionWikiLinkLabelUnsafe": "選択テキストを安全に WikiLink にできません。Obsidian のリンク形式を Markdown に切り替えてから再試行してください。",
   "errorMissingNote": "ノードノートがありません：{path}",

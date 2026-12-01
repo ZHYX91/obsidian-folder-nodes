@@ -1,4 +1,5 @@
 export type FolderNodesErrorCode =
+  | "clipboard_window_unavailable"
   | "complete_parent_required"
   | "created_file_open"
   | "created_node_retained"

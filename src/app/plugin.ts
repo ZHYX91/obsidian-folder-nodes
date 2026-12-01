@@ -49,6 +49,7 @@ import { folderNodesMetadataFingerprint, moveFolderNodesReferences, registerFold
 import { FolderNodesSettingTab } from "./settings-tab";
 import { openPluginSettings } from "../adapters/plugin-settings";
 import { RefreshScheduler, type RefreshBatch, type RefreshReason } from "./refresh-scheduler";
+import { writeClipboardText } from "../shared/workspace-documents";
 
 const PLUGIN_STYLES = `${BASE_STYLES}\n${NODE_GRAPH_STYLES}`;
 const TABLE_LINK_READBACK_TIMEOUT_MS = 500;
@@ -926,6 +927,9 @@ export default class FolderNodesPlugin extends Plugin {
   }
 
   private openEntryMenu(anchor: ContentsMenuAnchor, entry: TAbstractFile, sourceFolder: TFolder): void {
+    const ownerDocument = isMouseEventAnchor(anchor)
+      ? anchor.view?.document ?? (anchor.target as Node | null)?.ownerDocument ?? null
+      : anchor.ownerDocument;
     const menu = new Menu();
     if (entry instanceof TFolder) {
       menu.addItem((item) => item.setTitle(t("contents")).setIcon("layout-grid").onClick(() => this.runAction(this.openContents(entry))));
@@ -937,7 +941,7 @@ export default class FolderNodesPlugin extends Plugin {
       menu.addItem((item) => item.setTitle(t("revealInExplorer")).setIcon("folder-search").onClick(() => this.runAction(this.revealEntry(entry))));
       menu.addItem((item) => item.setTitle(t("copyLink")).setIcon("copy").onClick(() => {
         const sourcePath = this.service.getCanonicalFile(sourceFolder.path)?.path ?? "";
-        this.runAction(this.copyFileLink(entry, sourcePath));
+        this.runAction(this.copyFileLink(entry, sourcePath, ownerDocument));
       }));
       if (
         !this.service.isIgnoredPath(sourceFolder.path) &&
@@ -1077,9 +1081,9 @@ export default class FolderNodesPlugin extends Plugin {
     }
   }
 
-  private async copyFileLink(file: TFile, sourcePath: string): Promise<void> {
+  private async copyFileLink(file: TFile, sourcePath: string, ownerDocument: Document | null): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.app.fileManager.generateMarkdownLink(file, sourcePath));
+      await writeClipboardText(ownerDocument, this.app.fileManager.generateMarkdownLink(file, sourcePath));
       new Notice(t("copiedLink"));
     } catch (error) {
       new Notice(formatError(error), 8000);
