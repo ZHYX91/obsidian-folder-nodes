@@ -37,7 +37,7 @@ Object.assign(window, { contentsAlbum: {
     const service = new NodeService(fake.app, () => DEFAULT_SETTINGS);
     const noop = () => {};
     view = new FolderNodeContentsView({ app: fake.app } as never, service,
-      { resolve: () => ({ kind: "fallback", value: "folder", accent: null, inheritedFrom: null }) },
+      { resolve: () => ({ kind: "emoji", value: "📓", accent: null, inheritedFrom: null }) },
       new ReferenceIndex(), {
         homepageEnabled: () => false, refresh: noop, reportError: (error) => { throw error; },
         createChild: noop, createMissingNote: noop, nodeMenu: noop, entryMenu: noop, problemMenu: noop,
