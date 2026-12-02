@@ -3,6 +3,7 @@ import { DocumentEventRegistry } from "../../src/app/document-event-registry";
 import { RuntimeStyles } from "../../src/ui/runtime-styles";
 import { LabeledSetting } from "../../src/ui/labeled-setting";
 import { addSettingsTabArrows } from "../../src/ui/settings-tab-arrows";
+import { setLanguage, t } from "../../src/ui/i18n";
 
 function mountTabs(width: number, direction: "ltr" | "rtl", hidden = false) {
   const root = document.createElement("div");
@@ -134,6 +135,42 @@ function measureNarrowFields(direction: "ltr" | "rtl") {
   } finally { root.remove(); }
 }
 
+function measureToggleRows(width: number, fontSize: number, language: "en" | "de" | "ar", retainForScreenshot = false) {
+  const root = document.createElement("div");
+  root.className = "folder-nodes-settings";
+  root.style.cssText = `width:${width}px;font:${fontSize}px sans-serif`;
+  root.dir = language === "ar" ? "rtl" : "ltr";
+  const panel = root.createDiv({ cls: "folder-nodes-tab-panel" });
+  document.body.append(root);
+  // The supported 1.12 host lets both columns shrink. Its visible switch does
+  // not shrink with the control wrapper; a plain checkbox mock hides this risk.
+  root.createEl("style").textContent = `
+    .setting-item { display:flex;align-items:center;padding:16px; }
+    .setting-item-info { flex:1 1 auto;min-width:0; }
+    .setting-item-control { display:flex;align-items:center;justify-content:flex-end;flex:1 1 auto; }
+    .setting-item-control .checkbox-container { flex-shrink:0;width:40px;height:24px; }
+  `;
+  setLanguage(language);
+  try {
+    return (["applyHiddenNodes", "enableHomepage"] as const).map((key) => {
+      const row = new LabeledSetting(panel).setName(t(key)).setDesc(t(`${key}Desc`)).addSwitch(false, () => {});
+      row.settingEl.classList.add("mod-toggle");
+      const checkbox = row.controlEl.querySelector("input")!;
+      const switchEl = row.controlEl.createDiv({ cls: "checkbox-container" });
+      switchEl.append(checkbox);
+      const info = row.infoEl.getBoundingClientRect();
+      const control = row.controlEl.getBoundingClientRect();
+      const toggle = switchEl.getBoundingClientRect();
+      const frame = row.settingEl.getBoundingClientRect();
+      return {
+        key, wrapperWidth: control.width, toggleWidth: toggle.width,
+        textGap: root.dir === "rtl" ? info.left - toggle.right : toggle.left - info.right,
+        contained: toggle.left >= frame.left && toggle.right <= frame.right,
+      };
+    });
+  } finally { setLanguage("auto"); if (!retainForScreenshot) root.remove(); }
+}
+
 function checkWorkspaceDocumentLifecycle() {
   const styles = new RuntimeStyles("body { --folder-nodes-lifecycle-test: active; }");
   let clicks = 0;
@@ -176,4 +213,4 @@ function checkWorkspaceDocumentLifecycle() {
   }
 }
 
-Object.assign(window, { measureTabs, checkTabReveal, mountTabPaintSample, measureNarrowFields, checkWorkspaceDocumentLifecycle });
+Object.assign(window, { measureTabs, checkTabReveal, mountTabPaintSample, measureNarrowFields, measureToggleRows, checkWorkspaceDocumentLifecycle });
