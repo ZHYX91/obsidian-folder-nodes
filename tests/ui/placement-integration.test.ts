@@ -27,8 +27,8 @@ function makeView(fake: FakeObsidian, nodes: NodeService, reportError = vi.fn())
   return new FolderNodeContentsView({ app: fake.app } as never, nodes, visual, { isReferenced: () => false } as never, actions, true);
 }
 
-async function manualSiblings() {
-  const fake = new FakeObsidian();
+async function manualSiblings(metadataUpdates: "immediate" | "deferred" = "immediate") {
+  const fake = new FakeObsidian("Vault", { metadataUpdates });
   fake.addFile("Vault.md", "---\nfolder-nodes:\n  - order=manual\n---\n", { "folder-nodes": ["order=manual"] });
   for (const [index, path] of ["A", "B", "C", "D"].entries()) addNode(fake, path, [`rank=${(index + 1) * 1024}`]);
   const nodes = new NodeService(fake.app, () => structuredClone(DEFAULT_SETTINGS));
@@ -418,8 +418,10 @@ describe("Placement and identity integration", () => {
     } finally { adapter.stop(); root.remove(); }
   });
 
-  it("rejects a Contents reorder if a gap anchor changes while the drop waits for an earlier write", async () => {
-    const { fake, nodes, view, handle, card, place } = await manualSiblings();
+  it.each(["replaced", "hidden", "hidden before metadata refresh"])("rejects a Contents reorder if a gap anchor is %s while the drop is queued", async (change) => {
+    const deferred = change === "hidden before metadata refresh";
+    const hidesAnchor = change !== "replaced";
+    const { fake, nodes, view, handle, card, place } = await manualSiblings(deferred ? "deferred" : "immediate");
     const blocker = fake.addFile("Before.txt", "unrelated");
     const renameFile = fake.app.fileManager.renameFile;
     let release!: () => void;
@@ -431,19 +433,27 @@ describe("Placement and identity integration", () => {
     const preceding = nodes.renameFile(blocker, "After.txt");
     try {
       await vi.waitFor(() => expect(rename).toHaveBeenCalledWith(blocker, "After.txt"));
+      const hide = hidesAnchor ? nodes.setNodeHidden(fake.requireFolder("A"), true) : undefined;
       handle("D").dispatchEvent(dragEvent("dragstart"));
       card("B").dispatchEvent(dragEvent("dragover"));
       card("B").dispatchEvent(dragEvent("drop"));
       expect(place).toHaveBeenCalledOnce();
 
-      fake.remove("A");
-      addNode(fake, "A", ["rank=1024"]);
-      const originalNotes = [...fake.contents].filter(([path]) => path.endsWith(".md"));
+      if (change === "replaced") {
+        fake.remove("A");
+        addNode(fake, "A", ["rank=1024"]);
+      }
+      const unaffectedNotes = () => [...fake.contents].filter(([path]) => path.endsWith(".md") && path !== "A/A.md");
+      const originalNotes = unaffectedNotes();
       release();
-
+      await hide;
+      if (deferred) expect(nodes.isNodeVisible("A")).toBe(true);
       await expect(place.mock.results[0]!.value).rejects.toThrow("insertion position is stale");
       expect(nodes.children("").map((entry) => entry.childPath)).toEqual(["A", "B", "C", "D"]);
-      expect([...fake.contents].filter(([path]) => path.endsWith(".md"))).toEqual(originalNotes);
+      expect(unaffectedNotes()).toEqual(originalNotes);
+      const anchorSource = fake.contents.get("A/A.md");
+      expect(anchorSource).toContain("rank=1024");
+      expect(anchorSource?.includes("hidden=true")).toBe(hidesAnchor);
       expect(fake.contents.get("After.txt")).toBe("unrelated");
     } finally {
       release();

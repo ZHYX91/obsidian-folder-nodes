@@ -19,7 +19,7 @@ import { resolveLeafTarget } from "../core/leaf-target";
 import { scanMigrationAsync, type VaultInventory } from "../core/migration";
 import { compareChildren, materializeManualOrder, naturalOrder, planInsert } from "../core/ordering";
 import { basename, childVaultPath, dirname, isCanonicalNodeNote, isDescendantPath, isSameVaultName, isSameVaultPath, nodeNotePath, normalizeVaultPath, sanitizeNewNodeName, sanitizeNodeName, validateFileName, vaultEntryPath } from "../core/paths";
-import { insertionIndex, type PlacementIntent, type PlacementPreview } from "../core/placement";
+import { insertionIndex, isGapVisible, type PlacementIntent, type PlacementPreview } from "../core/placement";
 import {
   FOLDER_NODES_PROPERTY,
   ICON_PROPERTY,
@@ -901,8 +901,22 @@ export class NodeService {
   }
 
   private async placeNodeWithOrder(folder: TFolder, intent: PlacementIntent, state: CurrentOrderState, undos: Undo[], stillAllowed?: () => boolean): Promise<TFolder> {
+    const recheckPlacement = (): void => {
+      if (stillAllowed === undefined) return;
+      if (!stillAllowed() || (intent.kind === "insert" && !isGapVisible(intent.gap, (path) => {
+        if (!this.isNodeVisible(path)) return false;
+        if (!this.getSettings().hiddenNodesEnabled || this.getShowHiddenNodesThisSession()) return true;
+        // The order transaction already has the current text, even before the host refreshes metadata.
+        const note = this.getCanonicalFile(path);
+        const source = note === null ? undefined : state.sources.get(note);
+        return note === null || source === undefined || !readOrderingProperties(source, note.path, "rank", "node").hidden;
+      }))) throw new Error("The insertion position is stale; retry the drag");
+    };
     const resolved = this.resolvePlacement(folder, intent, state);
-    if (resolved === null) return folder;
+    if (resolved === null) {
+      recheckPlacement();
+      return folder;
+    }
     const { parentPath, siblings, targetIndex } = resolved;
     const sourcePath = normalizeVaultPath(folder.path);
     const sourceNote = this.requireCanonicalNote(folder);
@@ -917,7 +931,7 @@ export class NodeService {
     if (sourceNote.parent !== folder) throw new Error(`Node Note source changed during operation: ${sourceNotePath}`);
     if (targetParent !== null) this.assertEntryIdentity(targetParent, parentPath, TFolder);
     await this.assertCurrentOrderState(state);
-    if (stillAllowed?.() === false) throw new Error("The insertion position is stale; retry the drag");
+    recheckPlacement();
 
     if (state.mode === "manual") {
       this.assertActive();
@@ -932,7 +946,7 @@ export class NodeService {
     this.assertEntryIdentity(sourceNote, sourceNotePath, TFile);
     if (sourceNote.parent !== folder) throw new Error(`Node Note source changed during operation: ${sourceNotePath}`);
     if (targetParent !== null) this.assertEntryIdentity(targetParent, parentPath, TFolder);
-    if (stillAllowed?.() === false) throw new Error("The insertion position is stale; retry the drag");
+    recheckPlacement();
     if (oldParentPath === parentPath) return folder;
     this.assertActive();
     this.expectEvent("rename", nextPath, sourcePath, true);
