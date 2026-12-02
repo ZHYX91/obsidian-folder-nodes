@@ -38,10 +38,12 @@ export class PlacementSession<T extends { path: string }> {
     return this.preview(intent);
   }
 
-  public commit(intent: PlacementIntent): { source: T; intent: PlacementIntent } | null {
-    if (this.source === null || this.intent === null || !this.matchesIntent(intent)) return null;
-    if (!this.ownsBindings()) return null;
-    return { source: this.source, intent: this.intent };
+  public commit(intent: PlacementIntent): { source: T; intent: PlacementIntent; stillAllowed: () => boolean } | null {
+    const { source, sourcePath, bindings } = this;
+    if (source === null || this.intent === null || !this.matchesIntent(intent)) return null;
+    // The accepted bindings remain validatable after the UI clears or starts another drag.
+    const stillAllowed = () => this.ownsBindings(source, sourcePath, bindings);
+    return stillAllowed() ? { source, intent: this.intent, stillAllowed } : null;
   }
 
   private matchesIntent(intent: PlacementIntent): boolean {
@@ -51,9 +53,9 @@ export class PlacementSession<T extends { path: string }> {
       && previous.gap.previousSiblingPath === intent.gap.previousSiblingPath && previous.gap.nextSiblingPath === intent.gap.nextSiblingPath;
   }
 
-  private ownsBindings(): boolean {
-    return this.source !== null && this.resolve(this.sourcePath) === this.source && vaultEntryPath(this.source.path) === this.sourcePath
-      && this.bindings.every(({ path, entry }) => this.resolve(path) === entry && vaultEntryPath(entry.path) === vaultEntryPath(path));
+  private ownsBindings(source = this.source, sourcePath = this.sourcePath, bindings = this.bindings): boolean {
+    return source !== null && this.resolve(sourcePath) === source && vaultEntryPath(source.path) === sourcePath
+      && bindings.every(({ path, entry }) => this.resolve(path) === entry && vaultEntryPath(entry.path) === vaultEntryPath(path));
   }
 
   public clear(): void {

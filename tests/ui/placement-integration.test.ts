@@ -379,6 +379,79 @@ describe("Placement and identity integration", () => {
     } finally { adapter.stop(); root.remove(); }
   });
 
+  it("keeps the Explorer hover bound to the original folder after a same-path replacement", async () => {
+    const fake = new FakeObsidian();
+    const source = addNode(fake, "Source");
+    addNode(fake, "Target");
+    const nodes = new NodeService(fake.app, () => structuredClone(DEFAULT_SETTINGS));
+    const root = document.createElement("div");
+    const tree = root.createDiv({ cls: "nav-files-container" });
+    const addTitle = (path: string) => {
+      const title = tree.createDiv({ cls: "nav-folder" }).createDiv({ cls: "nav-folder-title", attr: { "data-path": path } });
+      title.createSpan({ cls: "nav-folder-title-content", text: path });
+      vi.spyOn(title, "getBoundingClientRect").mockReturnValue({ top: 0, height: 40 } as DOMRect);
+      return title;
+    };
+    const sourceTitle = addTitle("Source");
+    const targetTitle = addTitle("Target");
+    document.body.append(root);
+    Object.assign(fake.app.workspace, { getActiveFile: () => null, getLeavesOfType: (type: string) => type === "file-explorer" ? [{ view: { containerEl: root } }] : [] });
+    const errors = vi.fn();
+    const adapter = new ExplorerAdapter(fake.app, nodes, visual as never, () => structuredClone(DEFAULT_SETTINGS), labels, () => {}, () => {}, () => {}, errors);
+    try {
+      adapter.start();
+      sourceTitle.dispatchEvent(dragEvent("dragstart"));
+      const preview = dragEvent("dragover", 20);
+      targetTitle.dispatchEvent(preview);
+      expect(preview.dataTransfer?.dropEffect).toBe("move");
+
+      fake.remove("Target");
+      addNode(fake, "Target");
+      const repeated = dragEvent("dragover", 20);
+      targetTitle.dispatchEvent(repeated);
+      targetTitle.dispatchEvent(dragEvent("drop", 20));
+
+      expect(repeated.dataTransfer?.dropEffect).toBe("none");
+      expect(errors).toHaveBeenCalledOnce();
+      expect(fake.requireFolder("Source")).toBe(source);
+      expect(fake.renames).toEqual([]);
+    } finally { adapter.stop(); root.remove(); }
+  });
+
+  it("rejects a Contents reorder if a gap anchor changes while the drop waits for an earlier write", async () => {
+    const { fake, nodes, view, handle, card, place } = await manualSiblings();
+    const blocker = fake.addFile("Before.txt", "unrelated");
+    const renameFile = fake.app.fileManager.renameFile;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const rename = vi.spyOn(fake.app.fileManager, "renameFile").mockImplementation(async (file, path) => {
+      if (file === blocker) await gate;
+      return renameFile(file, path);
+    });
+    const preceding = nodes.renameFile(blocker, "After.txt");
+    try {
+      await vi.waitFor(() => expect(rename).toHaveBeenCalledWith(blocker, "After.txt"));
+      handle("D").dispatchEvent(dragEvent("dragstart"));
+      card("B").dispatchEvent(dragEvent("dragover"));
+      card("B").dispatchEvent(dragEvent("drop"));
+      expect(place).toHaveBeenCalledOnce();
+
+      fake.remove("A");
+      addNode(fake, "A", ["rank=1024"]);
+      const originalNotes = [...fake.contents].filter(([path]) => path.endsWith(".md"));
+      release();
+
+      await expect(place.mock.results[0]!.value).rejects.toThrow("insertion position is stale");
+      expect(nodes.children("").map((entry) => entry.childPath)).toEqual(["A", "B", "C", "D"]);
+      expect([...fake.contents].filter(([path]) => path.endsWith(".md"))).toEqual(originalNotes);
+      expect(fake.contents.get("After.txt")).toBe("unrelated");
+    } finally {
+      release();
+      await preceding;
+      await view.onClose();
+    }
+  });
+
   it("preserves focus on the Nodes section disclosure during same-node refresh", async () => {
     const fake = new FakeObsidian();
     addNode(fake, "A");

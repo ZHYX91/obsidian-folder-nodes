@@ -52,7 +52,7 @@ interface ContentsService {
   children(path: string): ChildOrderRecord[];
   openFolderNode(path: string, newLeaf?: boolean): Promise<void>;
   previewPlacement(sourcePath: string, intent: PlacementIntent): PlacementPreview;
-  placeNode(folder: TFolder, intent: PlacementIntent): Promise<TFolder>;
+  placeNode(folder: TFolder, intent: PlacementIntent, stillAllowed?: () => boolean): Promise<TFolder>;
   moveFile(file: TFile, targetFolderPath: string, binding?: { readonly sourcePath: string; readonly target: TFolder }): Promise<void>;
 }
 
@@ -834,7 +834,7 @@ export class FolderNodeContentsView extends ItemView {
       const renderable = preview.kind === "ready" && this.markNodePlacement(element, preview.intent, placement.axis);
       const accepted = preview.kind === "ready" ? this.placementSession.commit(preview.intent) : null;
       this.clearNodeDrag();
-      if (source !== null && preview.kind === "ready" && renderable && accepted !== null) this.finishDrop(this.service.placeNode(accepted.source, accepted.intent));
+      if (source !== null && preview.kind === "ready" && renderable && accepted !== null) this.finishDrop(this.service.placeNode(accepted.source, accepted.intent, accepted.stillAllowed));
       else if (preview.kind === "blocked") this.actions.reportError(new Error(preview.reason));
       else if (preview.kind === "ready") this.actions.reportError(new Error(t(renderable ? "errorStalePlacement" : "errorHiddenGap")));
     });
