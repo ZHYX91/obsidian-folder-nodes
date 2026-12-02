@@ -6,7 +6,7 @@ Core modules must not import Obsidian. Never target an ordinary Vault with fixtu
 
 ## Lint dependency maintenance
 
-Caller-scoped overrides keep minimatch at 11.0.4 in the development dependency tree.
+Caller-scoped overrides keep minimatch at 11.0.10 in the development dependency tree.
 `npm ci` runs `scripts/prepare-lint-dependencies.mjs` to adapt the legacy callers to its
 named exports and `Minimatch.match` API. The script accepts only reviewed package versions
 and exact source fragments; it fails if upstream changes invalidate a patch. Review and
