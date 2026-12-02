@@ -25,6 +25,7 @@ import type { ReferenceIndex } from "../core/reference-index";
 import { PlacementSession } from "../core/placement-session";
 import { placementFeedback } from "../presentation/placement-feedback";
 import { renderContentsStatus } from "./contents-status";
+import { writeClipboardText } from "../shared/workspace-documents";
 
 const IMAGE_EXTENSIONS = new Set(["avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "svg", "webp"]);
 const VIDEO_EXTENSIONS = new Set(["m4v", "mkv", "mov", "mp4", "webm"]);
@@ -529,7 +530,7 @@ export class FolderNodeContentsView extends ItemView {
     const items: ContentLinkItem[] = images.map((file) => ({ kind: "media", link: vaultImageLink(file.path, file.name) }));
     const text = formatContentLinks(items, preferences.format === "link", preferences.blankLines);
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(this.containerEl.ownerDocument, text);
       new Notice(t("albumImageLinksCopied", { count: images.length }));
     } catch (error) { this.actions.reportError(error); }
   }
@@ -702,7 +703,7 @@ export class FolderNodeContentsView extends ItemView {
     const text = this.contentLinkText([...this.selectedContent.entries()].map(([path, kind]) => ({ path, kind })), false);
     if (text === "") return;
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(this.containerEl.ownerDocument, text);
       new Notice(t("selectedLinksCopied", { count: this.selectedContent.size }));
     } catch (error) {
       this.actions.reportError(error);
