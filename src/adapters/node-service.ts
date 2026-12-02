@@ -467,6 +467,7 @@ export class NodeService {
       this.assertEntryIdentity(folder, sourcePath, TFolder);
       if (target === null) throw new FolderNodesError("target_folder_unknown", { path: targetPath }, `Unknown target folder: ${targetPath}`);
       this.assertEntryIdentity(target, targetPath, TFolder);
+      if (stillAllowed?.() === false) throw new Error("The insertion position is stale; retry the drag");
       return this.placeNodeUnlocked(folder, intent, stillAllowed);
     });
   }
