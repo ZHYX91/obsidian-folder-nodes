@@ -1393,6 +1393,10 @@ button.folder-nodes-current:focus-visible {
     flex-wrap: wrap;
   }
 
+  .folder-nodes-tab-panel .setting-item-control:has(> .checkbox-container) {
+    min-inline-size: min-content;
+  }
+
   .folder-nodes-tab-panel .setting-item-control > :is(button, input, select):not(.is-measuring) {
     max-inline-size: 100%;
   }
