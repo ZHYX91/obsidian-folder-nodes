@@ -625,7 +625,8 @@ export class FolderNodeGraphView extends ItemView {
         && this.settings().enabled
         && drag.source.parent === drag.parent
         && (!candidate.changesParent || this.settings().allowNodeReparenting)
-        && drag.session.commit(candidate.intent) !== null;
+        && drag.session.commit(candidate.intent) !== null
+        && this.placementVisible(drag.sourcePath, record.path, candidate.intent, service);
       const commit = async (): Promise<void> => {
         if (!stillAllowed()) throw new Error("The insertion position is stale; retry the drag");
         await service.placeNode(drag.source, candidate.intent, stillAllowed);
@@ -673,13 +674,20 @@ export class FolderNodeGraphView extends ItemView {
       intent = { kind: "insert", gap: (zone === "before" ? gapBefore : gapAfter)(paths, path, parentPath) };
     }
     const preview = service.previewPlacement(drag.sourcePath, intent);
-    if (preview.kind !== "ready") return null;
+    if (preview.kind !== "ready" || !this.placementVisible(drag.sourcePath, path, preview.intent, service)) return null;
     if (preview.intent.kind === "move-into") return { intent: preview.intent, marker: node, zone: "into", changesParent, parentPath };
-    if (!isGapVisible(preview.intent.gap, (path) => this.nodeElements.has(path) && service.isNodeVisible(path))) return null;
     const insertion = insertionMarker(preview.intent.gap);
     const marker = insertion === null ? undefined : this.nodeElements.get(insertion.path);
     if (insertion === null || marker === undefined) return null;
     return { intent: preview.intent, marker, zone: insertion.edge, changesParent, parentPath };
+  }
+
+  private placementVisible(sourcePath: string, targetPath: string, intent: PlacementIntent, service: NodeGraphPlacementService): boolean {
+    const records = this.displayGraphData?.records;
+    if (records?.get(sourcePath)?.boundary !== false || records.get(targetPath)?.boundary !== false) return false;
+    if (!service.isNodeVisible(sourcePath) || !service.isNodeVisible(targetPath)) return false;
+    return intent.kind === "move-into" || isGapVisible(intent.gap, (path) =>
+      path === targetPath || (this.nodeElements.has(path) && service.isNodeVisible(path)));
   }
 
   private graphSearchRecords(): readonly { readonly label: string; readonly path: string }[] {

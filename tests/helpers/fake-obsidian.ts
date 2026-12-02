@@ -16,7 +16,7 @@ interface FakeObsidianOptions {
  */
 
 export class FakeObsidian {
-  public readonly root = folder("");
+  public readonly root = folder("/");
   public readonly files = new Map<string, TAbstractFile>([["", this.root]]);
   public readonly contents = new Map<string, string>();
   public readonly frontmatters = new Map<string, Record<string, unknown>>();

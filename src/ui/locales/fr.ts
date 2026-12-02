@@ -407,6 +407,7 @@ export const fr: Readonly<Record<TranslationKey, string>> = {
   "errorSelectionSourceChanged": "La note source a changé pendant la création. L’opération a été arrêtée.",
   "errorSelectionTableChanged": "Le tableau a changé pendant la création. L’opération a été arrêtée.",
   "errorSelectionEditorChanged": "L’éditeur source a changé pendant la création. L’opération a été arrêtée.",
+  "errorClipboardWindowUnavailable": "Le presse-papiers n’est pas disponible dans cette fenêtre. Rouvrez le contenu du nœud et réessayez.",
   "errorSelectionLinkNotApplied": "Impossible de confirmer le remplacement par le lien dans l’éditeur.",
   "errorSelectionWikiLinkLabelUnsafe": "Le texte sélectionné ne peut pas être représenté sans risque comme WikiLink. Choisissez les liens Markdown dans Obsidian, puis réessayez.",
   "errorMissingNote": "Note de nœud manquante : {path}",

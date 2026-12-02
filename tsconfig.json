@@ -29,7 +29,6 @@
     "tests/**/*.ts",
     "benchmarks/**/*.ts",
     "vitest.config.mts",
-    "vitest.coverage-inventory.config.mts",
     "vitest.performance.config.mts"
   ]
 }
