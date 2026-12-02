@@ -14,7 +14,7 @@ Alternativ legen Sie `main.js`, `manifest.json` und `styles.css` aus derselben V
 
 ## Verwendung
 
-1. Mit „Neuer Knoten“ erstellen Sie Ordner und Notiz zusammen. Ein Klick auf den Ordnernamen öffnet seine Knotennotiz. Unter „Knoteninhalte“ finden Sie Unterknoten, Bilder, Videos und weitere Dateien.
+1. Mit „Neuer Knoten“ erstellen Sie Ordner und Notiz zusammen. Ein Klick auf den Ordnernamen öffnet seine Knotennotiz. Unter „Knoteninhalt“ finden Sie Unterknoten, Bilder, Videos und weitere Dateien.
 2. Prüfen Sie, ob im Ordner A die gleichnamige Notiz A/A.md liegt. Fehlende Bestandteile erstellen Sie bei Bedarf selbst oder markieren den Eintrag als „Nicht verwaltet“.
 3. Öffnen Sie den Knotengrafen: „Gesamt“ zeigt alle verwalteten Knoten, „Unterbaum“ den gewählten Knoten mit Nachkommen und „Umgebung“ sein Umfeld. Sie können 2D/3D und die Link-Überlagerung ein- oder ausschalten.
 
