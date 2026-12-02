@@ -8,13 +8,13 @@ Diese Kurzfassung behandelt die wichtigsten Abläufe und Risiken. Ausführliche 
 
 ## Installation
 
-Öffnen Sie „Einstellungen → Community-Plugins → Durchsuchen“, suchen Sie nach Folder Nodes und installieren und aktivieren Sie das Plugin. Falls es dort nicht verfügbar ist, laden Sie `folder-nodes-<version>.zip` unter [Releases](https://github.com/ZHYX91/obsidian-folder-nodes/releases) herunter und entpacken den enthaltenen Ordner `folder-nodes` nach `Vault/.obsidian/plugins/`. Das ZIP enthält den Plugin-Ordner bereits; entpacken Sie es nicht in `plugins/folder-nodes/`.
+Öffnen Sie „Einstellungen → Externe Erweiterungen → Durchsuchen“, suchen Sie nach Folder Nodes und installieren und aktivieren Sie das Plugin. Falls es dort nicht verfügbar ist, laden Sie `folder-nodes-<version>.zip` unter [Releases](https://github.com/ZHYX91/obsidian-folder-nodes/releases) herunter und entpacken den enthaltenen Ordner `folder-nodes` nach `Vault/.obsidian/plugins/`. Das ZIP enthält den Plugin-Ordner bereits; entpacken Sie es nicht in `plugins/folder-nodes/`.
 
 Alternativ legen Sie `main.js`, `manifest.json` und `styles.css` aus derselben Version direkt in `Vault/.obsidian/plugins/folder-nodes/` ab. Laden Sie Obsidian neu und aktivieren Sie das Plugin. Mischen Sie keine Dateien verschiedener Versionen. Bewahren Sie bei Updates `data.json` auf, damit Einstellungen und Ausnahmeregeln erhalten bleiben.
 
 ## Verwendung
 
-1. Mit „Neuer Knoten“ erstellen Sie Ordner und Notiz zusammen. Ein Klick auf den Ordnernamen öffnet seine Knotennotiz. Unter „Knoteninhalte“ finden Sie Unterknoten, Bilder, Videos und weitere Dateien.
+1. Mit „Neuer Knoten“ erstellen Sie Ordner und Notiz zusammen. Ein Klick auf den Ordnernamen öffnet seine Knotennotiz. Unter „Knoteninhalt“ finden Sie Unterknoten, Bilder, Videos und weitere Dateien.
 2. Prüfen Sie, ob im Ordner A die gleichnamige Notiz A/A.md liegt. Fehlende Bestandteile erstellen Sie bei Bedarf selbst oder markieren den Eintrag als „Nicht verwaltet“.
 3. Öffnen Sie den Knotengrafen: „Gesamt“ zeigt alle verwalteten Knoten, „Unterbaum“ den gewählten Knoten mit Nachkommen und „Umgebung“ sein Umfeld. Sie können 2D/3D und die Link-Überlagerung ein- oder ausschalten.
 

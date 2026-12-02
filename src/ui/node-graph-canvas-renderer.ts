@@ -1406,7 +1406,8 @@ export class NodeGraphCanvasRenderer {
     this.tooltip.setText(`${record.label}\n${path}${boundary}${hidden}\n${this.callbacks.relationSummary(counts.structure, counts.links)}${toggleHint}`);
     // Measure in a neutral position so the previous edge placement cannot shrink
     // the tooltip's available width before choosing its new side.
-    this.tooltip.setCssProps({ left: "8px", top: "8px" });
+    this.tooltip.style.removeProperty("left");
+    this.tooltip.style.removeProperty("top");
     this.tooltip.style.removeProperty("max-height");
     this.tooltip.hidden = false;
     let bounds = this.tooltip.getBoundingClientRect();

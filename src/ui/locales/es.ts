@@ -407,6 +407,7 @@ export const es: Readonly<Record<TranslationKey, string>> = {
   "errorSelectionSourceChanged": "La nota de origen cambió durante la creación y se detuvo la operación.",
   "errorSelectionTableChanged": "La tabla cambió durante la creación y se detuvo la operación.",
   "errorSelectionEditorChanged": "El editor de origen cambió durante la creación y se detuvo la operación.",
+  "errorClipboardWindowUnavailable": "El portapapeles no está disponible en esta ventana. Vuelve a abrir Contenido del nodo e inténtalo de nuevo.",
   "errorSelectionLinkNotApplied": "No se pudo confirmar la sustitución por el enlace en el editor.",
   "errorSelectionWikiLinkLabelUnsafe": "El texto seleccionado no se puede representar de forma segura como WikiLink. Cambia Obsidian a enlaces Markdown y vuelve a intentarlo.",
   "errorMissingNote": "Falta la nota de nodo: {path}",

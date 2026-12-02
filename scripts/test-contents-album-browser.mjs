@@ -22,6 +22,19 @@ await withBrowserFixture({
   };
 
   await call("prepare");
+  const handle = await evaluate(`(() => {
+    const current = document.querySelector(".folder-nodes-current");
+    const icon = current.querySelector(".folder-nodes-current-visual");
+    const box = icon.getBoundingClientRect();
+    const parent = current.getBoundingClientRect();
+    const leadingGap = getComputedStyle(current).direction === "rtl" ? parent.right - box.right : box.left - parent.left;
+    return { width: box.width, leadingGap,
+      overflow: getComputedStyle(current).overflow, iconOverflow: getComputedStyle(icon).overflow };
+  })()`);
+  assert.equal(handle.width, 40);
+  assert.ok(Math.abs(handle.leadingGap) <= 1, "Current-node handle must touch the leading edge");
+  assert.equal(handle.overflow, "hidden");
+  assert.equal(handle.iconOverflow, "hidden");
   const { sort } = await call("geometry");
   await enter("album:sort");
   assert.deepEqual(await call("menuAnchor"), { x: sort.left, y: sort.bottom, width: sort.width, mainDocument: true });

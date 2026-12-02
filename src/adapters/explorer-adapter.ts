@@ -736,14 +736,19 @@ export class ExplorerAdapter extends Component {
     event.stopPropagation();
     const intent = this.dropIntent(title, this.zone(title, event.clientY));
     const preview = intent === null ? { kind: "blocked" as const, reason: "No valid drop target" } : this.service.previewPlacement(this.draggedPath, intent);
-    if (preview.kind === "ready" && this.markPlacement(title, preview.intent) && this.placementSession.preview(preview.intent)) {
+    const renderable = preview.kind === "ready" && this.markPlacement(title, preview.intent);
+    if (preview.kind === "ready" && renderable && this.placementSession.continuePreview(preview.intent)) {
       placementFeedback(title.closest<HTMLElement>(EXPLORER_HOST.filesContainer) ?? title, null);
       if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "move";
       return;
     }
     this.clearDrop(false);
+    const labels = this.getRootLabels();
     placementFeedback(title.closest<HTMLElement>(EXPLORER_HOST.filesContainer) ?? title,
-      preview.kind === "blocked" ? this.getRootLabels().placementError?.(preview.reason) ?? preview.reason : preview.kind === "ready" ? this.getRootLabels().hiddenGap ?? "Show hidden nodes before choosing an exact position" : null);
+      preview.kind === "blocked" ? labels.placementError?.(preview.reason) ?? preview.reason
+        : preview.kind === "ready" ? (renderable
+          ? labels.stalePlacement ?? "The insertion position is stale; retry the drag"
+          : labels.hiddenGap ?? "Show hidden nodes before choosing an exact position") : null);
     if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "none";
   }
 
@@ -758,7 +763,7 @@ export class ExplorerAdapter extends Component {
     const preview = source === null || intent === null ? { kind: "blocked" as const, reason: "No valid drop target" } : this.service.previewPlacement(this.draggedPath, intent);
     const accepted = preview.kind === "ready" ? this.placementSession.commit(preview.intent) : null;
     if (source !== null && preview.kind === "ready" && accepted !== null && this.markPlacement(title, preview.intent)) {
-      void this.service.placeNode(accepted.source, accepted.intent).then(() => this.notifyChanged()).catch((error: unknown) => this.reportError(error));
+      void this.service.placeNode(accepted.source, accepted.intent, accepted.stillAllowed).then(() => this.notifyChanged()).catch((error: unknown) => this.reportError(error));
     } else if (preview.kind === "blocked") {
       this.reportError(new Error(preview.reason));
     } else if (preview.kind === "ready") {

@@ -1040,7 +1040,8 @@ describe("NodeService structural safety", () => {
 
     await service(fake).reconcileRenamed(fake.requireFile("Home.md"), "Vault.md");
 
-    expect(fake.app.vault.getRoot().path).toBe("");
+    expect(fake.app.vault.getRoot()).toBe(fake.root);
+    expect(fake.root.path).toBe("/");
     expect(fake.requireFile("Home.md")).toBe(note);
     expect(fake.renames).toEqual([{ from: "Vault.md", to: "Home.md" }]);
   });

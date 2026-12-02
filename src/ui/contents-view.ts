@@ -16,7 +16,7 @@ import {
 } from "./contents-interactions";
 import { formatError, interfaceTextDirection, resolvedLanguage, t } from "./i18n";
 import { compareNaturalNames } from "../core/ordering";
-import { dirname, isCanonicalNodeNote, normalizeVaultPath } from "../core/paths";
+import { dirname, isCanonicalNodeNote, normalizeVaultPath, vaultEntryPath } from "../core/paths";
 import type { FileIdentity, FolderIdentity } from "../core/identity";
 import type { ChildOrderRecord, FolderNodeHiddenState, NodeVisual } from "../core/types";
 import { gapAfter, gapBefore, insertionMarker, isGapVisible, type PlacementIntent, type PlacementPreview } from "../core/placement";
@@ -25,6 +25,7 @@ import type { ReferenceIndex } from "../core/reference-index";
 import { PlacementSession } from "../core/placement-session";
 import { placementFeedback } from "../presentation/placement-feedback";
 import { renderContentsStatus } from "./contents-status";
+import { writeClipboardText } from "../shared/workspace-documents";
 
 const IMAGE_EXTENSIONS = new Set(["avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "svg", "webp"]);
 const VIDEO_EXTENSIONS = new Set(["m4v", "mkv", "mov", "mp4", "webm"]);
@@ -52,8 +53,8 @@ interface ContentsService {
   children(path: string): ChildOrderRecord[];
   openFolderNode(path: string, newLeaf?: boolean): Promise<void>;
   previewPlacement(sourcePath: string, intent: PlacementIntent): PlacementPreview;
-  placeNode(folder: TFolder, intent: PlacementIntent): Promise<TFolder>;
-  moveFile(file: TFile, targetFolderPath: string, binding?: { readonly sourcePath: string; readonly target: TFolder; readonly targetPath: string }): Promise<void>;
+  placeNode(folder: TFolder, intent: PlacementIntent, stillAllowed?: () => boolean): Promise<TFolder>;
+  moveFile(file: TFile, targetFolderPath: string, binding?: { readonly sourcePath: string; readonly target: TFolder }): Promise<void>;
 }
 
 interface ContentsVisuals { resolve(folder: TFolder): NodeVisual; }
@@ -317,6 +318,7 @@ export class FolderNodeContentsView extends ItemView {
   private renderHeader(container: HTMLElement, folder: TFolder, hasSelectableContent: boolean): void {
     const header = container.createDiv({ cls: "folder-nodes-contents-header" });
     const folderPath = normalizeVaultPath(folder.path);
+    const displayName = folderPath === "" ? this.app.vault.getName() : folder.name;
     const currentIdentity = this.service.folderIdentity(folderPath);
     const managedNode = currentIdentity === "node";
     const identity = managedNode
@@ -327,9 +329,9 @@ export class FolderNodeContentsView extends ItemView {
     const resolved = managedNode ? this.visuals.resolve(folder) : null;
     if (resolved !== null && resolved.kind !== "fallback") {
       const visual = identity.createSpan({ cls: "folder-nodes-current-visual" });
-      renderVisual(visual, resolved, folderPath === "" ? this.app.vault.getName() : folder.name);
+      renderVisual(visual, resolved, displayName);
     }
-    const title = identity.createSpan({ cls: "folder-nodes-current-title", text: folderPath === "" ? this.app.vault.getName() : folder.name });
+    const title = identity.createSpan({ cls: "folder-nodes-current-title", text: displayName });
     title.setAttr("title", folderPath);
     if (currentIdentity === "conflict") title.createSpan({ cls: "folder-nodes-status-badge is-conflict", text: t("conflictStatus") });
     else if (currentIdentity === "incomplete") title.createSpan({ cls: "folder-nodes-status-badge is-incomplete", text: t("incompleteStatus") });
@@ -359,7 +361,7 @@ export class FolderNodeContentsView extends ItemView {
       setIcon(create, "folder-plus");
       create.addEventListener("click", () => this.actions.createChild(folder));
       create.dataset.folderNodesFocusKey = "header:create";
-      const more = actions.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("moreActions", { name: folder.name }) } });
+      const more = actions.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("moreActions", { name: displayName }) } });
       setIcon(more, "ellipsis");
       more.addEventListener("click", () => this.actions.nodeMenu(more, folder));
       more.dataset.folderNodesFocusKey = "header:menu";
@@ -528,7 +530,7 @@ export class FolderNodeContentsView extends ItemView {
     const items: ContentLinkItem[] = images.map((file) => ({ kind: "media", link: vaultImageLink(file.path, file.name) }));
     const text = formatContentLinks(items, preferences.format === "link", preferences.blankLines);
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(this.containerEl.ownerDocument, text);
       new Notice(t("albumImageLinksCopied", { count: images.length }));
     } catch (error) { this.actions.reportError(error); }
   }
@@ -701,7 +703,7 @@ export class FolderNodeContentsView extends ItemView {
     const text = this.contentLinkText([...this.selectedContent.entries()].map(([path, kind]) => ({ path, kind })), false);
     if (text === "") return;
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(this.containerEl.ownerDocument, text);
       new Notice(t("selectedLinksCopied", { count: this.selectedContent.size }));
     } catch (error) {
       this.actions.reportError(error);
@@ -834,7 +836,7 @@ export class FolderNodeContentsView extends ItemView {
       const renderable = preview.kind === "ready" && this.markNodePlacement(element, preview.intent, placement.axis);
       const accepted = preview.kind === "ready" ? this.placementSession.commit(preview.intent) : null;
       this.clearNodeDrag();
-      if (source !== null && preview.kind === "ready" && renderable && accepted !== null) this.finishDrop(this.service.placeNode(accepted.source, accepted.intent));
+      if (source !== null && preview.kind === "ready" && renderable && accepted !== null) this.finishDrop(this.service.placeNode(accepted.source, accepted.intent, accepted.stillAllowed));
       else if (preview.kind === "blocked") this.actions.reportError(new Error(preview.reason));
       else if (preview.kind === "ready") this.actions.reportError(new Error(t(renderable ? "errorStalePlacement" : "errorHiddenGap")));
     });
@@ -906,7 +908,6 @@ export class FolderNodeContentsView extends ItemView {
 
   private bindContentDropTarget(element: HTMLElement, targetFolderPath: string): void {
     const target = this.service.getFolder(targetFolderPath);
-    const targetPath = target?.path;
     element.addEventListener("dragover", (event) => {
       if (this.draggedContent === null) return;
       event.preventDefault();
@@ -928,12 +929,12 @@ export class FolderNodeContentsView extends ItemView {
       event.stopPropagation();
       this.clearContentDrag();
       if (source.file.path !== source.path || this.service.getFile(source.path) !== source.file
-        || target === null || targetPath === undefined || target.path !== targetPath
-        || normalizeVaultPath(target.path) !== normalizeVaultPath(targetFolderPath) || this.service.getFolder(targetFolderPath) !== target) {
+        || target === null || vaultEntryPath(target.path) !== vaultEntryPath(targetFolderPath)
+        || this.service.getFolder(targetFolderPath) !== target) {
         this.actions.reportError(new Error(t("errorStalePlacement")));
         return;
       }
-      this.finishDrop(this.service.moveFile(source.file, targetFolderPath, { sourcePath: source.path, target, targetPath }));
+      this.finishDrop(this.service.moveFile(source.file, targetFolderPath, { sourcePath: source.path, target }));
     });
   }
 

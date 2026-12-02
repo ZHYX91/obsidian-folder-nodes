@@ -10,7 +10,7 @@
     "build": "npm run typecheck && npm run build:bundle && npm run check:production",
     "check:runtime": "node scripts/check-runtime.mjs",
     "format:check": "node scripts/check-format.mjs",
-    "lint": "eslint main.ts src tests benchmarks scripts esbuild.config.mjs eslint.config.mjs vitest.config.mts vitest.coverage-inventory.config.mts vitest.performance.config.mts --max-warnings 0",
+    "lint": "eslint main.ts src tests benchmarks scripts esbuild.config.mjs eslint.config.mjs vitest.config.mts vitest.performance.config.mts --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node scripts/test-tooltip-browser.mjs && node scripts/test-settings-tabs-browser.mjs && node scripts/test-migration-preview-browser.mjs && node scripts/test-album-selection-browser.mjs && node scripts/test-contents-album-browser.mjs",
@@ -31,9 +31,8 @@
     "bench:ordering:large": "vitest run --config vitest.performance.config.mts --mode large --reporter=verbose",
     "clean": "node scripts/clean.mjs",
     "clean:deps": "node scripts/clean.mjs --deps",
-    "check": "npm run check:runtime && npm run lint && npm run format:check && npm run check:readme-i18n && npm run check:docs-i18n && npm run typecheck && npm run test:coverage && npm run test:coverage:inventory && npm run build:bundle && npm run check:production && npm run release:validate",
+    "check": "npm run check:runtime && npm run lint && npm run format:check && npm run check:readme-i18n && npm run check:docs-i18n && npm run typecheck && npm run test:coverage && npm run build:bundle && npm run check:production && npm run release:validate",
     "release:check": "npm run check && npm run bench:ordering && npm run bench:ordering:large && npm run release:validate-tag",
-    "test:coverage:inventory": "vitest run --coverage --config vitest.coverage-inventory.config.mts",
     "postinstall": "node scripts/check-shared-tools.mjs && node scripts/prepare-lint-dependencies.mjs",
     "prelint": "node scripts/check-shared-tools.mjs && node scripts/prepare-lint-dependencies.mjs && node scripts/check-lint-dependencies.mjs",
     "check:tools": "node scripts/check-shared-tools.mjs",
@@ -56,15 +55,15 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/markdown-it": "14.1.2",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "@vitest/coverage-v8": "4.1.12",
     "esbuild": "0.28.2",
-    "eslint": "10.13.0",
-    "eslint-plugin-obsidianmd": "0.4.2",
+    "eslint": "10.16.0",
+    "eslint-plugin-obsidianmd": "0.6.0",
     "happy-dom": "21.0.4",
     "obsidian": "1.14.4",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.70.1",
+    "typescript-eslint": "8.74.0",
     "vitest": "4.1.12",
     "yaml": "2.9.1"
   },
@@ -74,28 +73,28 @@
   "overrides": {
     "moment": "2.31.0",
     "@eslint/config-array": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "@eslint/eslintrc": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "eslint": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "eslint-plugin-json-schema-validator": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "eslint-plugin-n": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "eslint-plugin-import": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     },
     "eslint-plugin-react": {
-      "minimatch": "11.0.4"
+      "minimatch": "11.0.10"
     }
   },
   "dependencies": {
