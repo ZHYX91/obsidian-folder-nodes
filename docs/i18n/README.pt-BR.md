@@ -8,7 +8,7 @@ Este guia curto explica as tarefas mais comuns e os cuidados necessários. As in
 
 ## Instalação
 
-Em “Configurações → Plugins da comunidade → Explorar”, procure Folder Nodes, instale e ative o plugin. Se ele não aparecer, baixe `folder-nodes-<version>.zip` em [Releases](https://github.com/ZHYX91/obsidian-folder-nodes/releases) e extraia a pasta `folder-nodes` em `Vault/.obsidian/plugins/`. O ZIP já contém a pasta do plugin; não o extraia dentro de `plugins/folder-nodes/`.
+Em “Configurações → Plugins não oficiais → Procurar”, procure Folder Nodes, instale e ative o plugin. Se ele não aparecer, baixe `folder-nodes-<version>.zip` em [Releases](https://github.com/ZHYX91/obsidian-folder-nodes/releases) e extraia a pasta `folder-nodes` em `Vault/.obsidian/plugins/`. O ZIP já contém a pasta do plugin; não o extraia dentro de `plugins/folder-nodes/`.
 
 Você também pode colocar `main.js`, `manifest.json` e `styles.css` da mesma versão diretamente em `Vault/.obsidian/plugins/folder-nodes/`. Recarregue o Obsidian e ative o plugin. Não misture versões. Ao atualizar, preserve `data.json` para manter as preferências e regras de exclusão.
 

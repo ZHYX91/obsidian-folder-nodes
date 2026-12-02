@@ -24,6 +24,20 @@ describe("PlacementSession", () => {
     expect(session.preview(afterA)).toBe(false);
   });
 
+  it("binds the host root and rejects an equally named replacement", () => {
+    const source = { path: "A/X" };
+    let root = { path: "/" };
+    const session = new PlacementSession((path) => path === "" ? root : path === source.path ? source : null);
+    const intent = { kind: "move-into" as const, parentPath: "" };
+    session.start(source);
+    expect(session.preview(intent)).toBe(true);
+    expect(session.continuePreview(intent)).toBe(true);
+    expect(session.commit(intent)?.source).toBe(source);
+    root = { path: "/" };
+    expect(session.continuePreview(intent)).toBe(false);
+    expect(session.commit(intent)).toBeNull();
+  });
+
   it("binds a move target and rejects its rename or deletion", () => {
     const source = { path: "A" };
     const parent = { path: "B" };

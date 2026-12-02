@@ -14,6 +14,11 @@ export function normalizeVaultPath(path: string): string {
   return path.replaceAll("\\", "/").replace(/^\/+|\/+$/gu, "").replace(/\/{2,}/gu, "/");
 }
 
+/** Keep entry identities case- and spelling-sensitive except for the host's Vault root. */
+export function vaultEntryPath(path: string): string {
+  return path === "/" ? "" : path;
+}
+
 /** Join a Vault path without changing the spelling of existing names. */
 export function childVaultPath(parent: string, name: string): string {
   return normalizeVaultPath(`${parent}/${name}`);
