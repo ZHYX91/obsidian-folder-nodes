@@ -28,12 +28,15 @@ it("updates the create destination after an active-only file switch", async () =
     createNode, () => undefined, () => undefined, () => undefined);
   try {
     adapter.start();
-    await new Promise(resolve => window.setTimeout(resolve, 160));
-    const button = root.querySelector<HTMLButtonElement>(".folder-nodes-create-node")!;
-    expect(button.dataset.parentPath).toBe("A");
+    const button = await vi.waitFor(() => {
+      const action = root.querySelector<HTMLButtonElement>(".folder-nodes-create-node");
+      if (action === null) throw new Error("The new-node action has not rendered");
+      expect(action.dataset.parentPath).toBe("A");
+      return action;
+    });
     active = Object.assign(new TFile(), { path: "B/B.md", parent: folders.get("B") });
     adapter.refreshActiveState();
-    await new Promise(resolve => window.setTimeout(resolve, 160));
+    await vi.waitFor(() => expect(button.dataset.parentPath).toBe("B"));
     button.click();
     expect(createNode).toHaveBeenCalledWith("B");
   } finally { adapter.stop(); root.remove(); }

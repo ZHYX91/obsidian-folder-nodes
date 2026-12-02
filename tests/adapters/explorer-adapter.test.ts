@@ -1,3 +1,4 @@
+import type { Window as HappyDomWindow } from "happy-dom";
 import { describe, expect, it, vi } from "vitest";
 import { MarkdownView, TFile, TFolder, type App } from "obsidian";
 
@@ -7,6 +8,17 @@ import type { VisualService } from "../../src/adapters/visual-service";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 import { AVAILABLE_INTERFACE_LOCALES } from "../../src/core/interface-languages";
 import { setLanguage, t } from "../../src/ui/i18n";
+
+async function waitForExplorerUpdates(): Promise<void> {
+  const { happyDOM } = window as unknown as HappyDomWindow;
+  // The DOM owns observer delivery. Vitest controls the timeouts observers schedule.
+  await happyDOM.waitUntilComplete();
+  for (let round = 0; vi.getTimerCount() > 0; round++) {
+    if (round === 10) throw new Error("Explorer updates did not settle");
+    await vi.runOnlyPendingTimersAsync();
+    await happyDOM.waitUntilComplete();
+  }
+}
 
 describe("ExplorerAdapter lifecycle", () => {
   it("updates localized explorer action names and identifies only the plugin's new-node toolbar button", () => {
@@ -374,35 +386,39 @@ describe("ExplorerAdapter lifecycle", () => {
       () => undefined, () => undefined, () => undefined, () => undefined,
     );
 
-    adapter.start();
-    await new Promise((resolve) => window.setTimeout(resolve, 160));
-    folderIdentity.mockClear();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      adapter.start();
+      await waitForExplorerUpdates();
+      folderIdentity.mockClear();
 
-    aRow.title.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    await new Promise((resolve) => window.setTimeout(resolve, 80));
-    expect(openFolderNode).toHaveBeenCalledWith(a.path, false);
-    expect(folderIdentity).not.toHaveBeenCalled();
+      aRow.title.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      await waitForExplorerUpdates();
+      expect(openFolderNode).toHaveBeenCalledWith(a.path, false);
+      expect(folderIdentity).not.toHaveBeenCalled();
 
-    const child = Object.assign(new TFolder(), { children: [] as Array<TFile | TFolder>, name: "Child", parent: a, path: "A/Child" });
-    const childNote = canonical(child);
-    child.children.push(childNote);
-    a.children.push(child);
-    folders.set(child.path, child);
-    notes.set(child.path, childNote);
-    canonicalFiles.add(childNote);
-    const childRow = aRow.children.createDiv({ cls: "nav-folder" });
-    const childTitle = childRow.createDiv({ cls: "nav-folder-title", attr: { "data-path": child.path } });
-    childTitle.createSpan({ cls: "tree-item-icon collapse-icon" });
-    childTitle.createSpan({ cls: "nav-folder-title-content", text: child.name });
-    childRow.createDiv({ cls: "nav-folder-children" });
+      const child = Object.assign(new TFolder(), { children: [] as Array<TFile | TFolder>, name: "Child", parent: a, path: "A/Child" });
+      const childNote = canonical(child);
+      child.children.push(childNote);
+      a.children.push(child);
+      folders.set(child.path, child);
+      notes.set(child.path, childNote);
+      canonicalFiles.add(childNote);
+      const childRow = aRow.children.createDiv({ cls: "nav-folder" });
+      const childTitle = childRow.createDiv({ cls: "nav-folder-title", attr: { "data-path": child.path } });
+      childTitle.createSpan({ cls: "tree-item-icon collapse-icon" });
+      childTitle.createSpan({ cls: "nav-folder-title-content", text: child.name });
+      childRow.createDiv({ cls: "nav-folder-children" });
 
-    await new Promise((resolve) => window.setTimeout(resolve, 160));
-    const decoratedPaths = folderIdentity.mock.calls.map(([path]) => path);
-    expect(decoratedPaths).toContain(child.path);
-    expect(decoratedPaths).not.toContain(b.path);
-
-    adapter.stop();
-    root.remove();
+      await waitForExplorerUpdates();
+      const decoratedPaths = folderIdentity.mock.calls.map(([path]) => path);
+      expect(decoratedPaths).toContain(child.path);
+      expect(decoratedPaths).not.toContain(b.path);
+    } finally {
+      adapter.stop();
+      root.remove();
+      vi.useRealTimers();
+    }
   });
 
   it("keeps Explorer decoration but does not claim draggable ownership on mobile", () => {
@@ -604,17 +620,23 @@ describe("ExplorerAdapter lifecycle", () => {
       () => undefined, () => undefined, () => undefined, () => undefined,
     );
 
-    adapter.start();
-    await new Promise((resolve) => window.setTimeout(resolve, 160));
-    const settledCalls = hiddenState.mock.calls.length;
-    const badge = title.querySelector(".folder-nodes-hidden-status");
-    expect(badge).not.toBeNull();
-    await new Promise((resolve) => window.setTimeout(resolve, 160));
-    expect(hiddenState.mock.calls.length).toBe(settledCalls);
-    expect(title.querySelector(".folder-nodes-hidden-status")).toBe(badge);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      adapter.start();
+      await waitForExplorerUpdates();
+      const badge = title.querySelector(".folder-nodes-hidden-status");
+      expect(badge).not.toBeNull();
 
-    adapter.stop();
-    root.remove();
+      adapter.refresh();
+      const refreshCalls = hiddenState.mock.calls.length;
+      await waitForExplorerUpdates();
+      expect(hiddenState).toHaveBeenCalledTimes(refreshCalls);
+      expect(title.querySelector(".folder-nodes-hidden-status")).toBe(badge);
+    } finally {
+      adapter.stop();
+      root.remove();
+      vi.useRealTimers();
+    }
   });
 
   it("observes late inline-title creation and keeps the icon outside editable title text", async () => {
@@ -647,22 +669,28 @@ describe("ExplorerAdapter lifecycle", () => {
       () => undefined, () => undefined, () => undefined, () => undefined,
     );
 
-    adapter.start();
-    const host = markdownView.containerEl.createDiv();
-    const title = host.createDiv({ cls: "inline-title", text: "Node" });
-    await new Promise((resolve) => window.setTimeout(resolve, 80));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      adapter.start();
+      const host = markdownView.containerEl.createDiv();
+      const title = host.createDiv({ cls: "inline-title", text: "Node" });
+      await waitForExplorerUpdates();
 
-    const icon = host.querySelector<HTMLElement>(":scope > .folder-nodes-note-title-icon");
-    expect(icon).not.toBeNull();
-    expect(icon?.nextElementSibling).toBe(title);
-    expect(icon?.contentEditable).toBe("false");
-    expect(title.textContent).toBe("Node");
-    expect(title.querySelector(".folder-nodes-note-title-icon")).toBeNull();
+      const icon = host.querySelector<HTMLElement>(":scope > .folder-nodes-note-title-icon");
+      expect(icon).not.toBeNull();
+      expect(icon?.nextElementSibling).toBe(title);
+      expect(icon?.contentEditable).toBe("false");
+      expect(title.textContent).toBe("Node");
+      expect(title.querySelector(".folder-nodes-note-title-icon")).toBeNull();
 
-    adapter.stop();
-    expect(host.querySelector(".folder-nodes-note-title-icon")).toBeNull();
-    expect(title.classList.contains("folder-nodes-has-title-icon")).toBe(false);
-    explorerRoot.remove();
-    markdownView.containerEl.remove();
+      adapter.stop();
+      expect(host.querySelector(".folder-nodes-note-title-icon")).toBeNull();
+      expect(title.classList.contains("folder-nodes-has-title-icon")).toBe(false);
+    } finally {
+      adapter.stop();
+      explorerRoot.remove();
+      markdownView.containerEl.remove();
+      vi.useRealTimers();
+    }
   });
 });
