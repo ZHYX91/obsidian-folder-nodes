@@ -44,6 +44,11 @@ jobs:
       - name: Run the canonical local gate
         run: npm run check
 
+      - name: Benchmark ordering at 10k and 100k nodes
+        run: |
+          npm run bench:ordering
+          npm run bench:ordering:large
+
       - name: Check layout, keyboard and drag behavior in Chrome
         run: |
           npm run test:browser
