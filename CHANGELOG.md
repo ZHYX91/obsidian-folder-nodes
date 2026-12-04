@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.2 - 2026-12-05
+
+- Move nodes and files to the Vault root reliably. Keep an Explorer drop bound to the nodes shown in its preview, even if a folder at the same path is replaced while the move waits.
+- Recheck Graph and Contents drop positions before writing, including hidden sibling gaps. Use the Vault name in root actions.
+- Copy Album and Contents links through the window that owns the view, including pop-out windows.
+- Keep toggle controls readable in narrow settings and fit node icons inside their handles.
+- Match installation and first-use guide labels to the localized interface.
+
+[Compare 0.14.1 and 0.14.2](https://github.com/ZHYX91/obsidian-folder-nodes/compare/0.14.1...0.14.2)
+
 ## 0.14.1 - 2026-11-30
 
 - Keep revealed contents and album pages when switching between notes in the same folder. Preserve keyboard focus during refresh and keep thumbnails clickable while previews load.
