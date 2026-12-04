@@ -275,6 +275,28 @@
       ]
     },
     {
+      "id": "root-placement-and-window-clipboard",
+      "title": "Move a complete node to Root and copy links from Node Contents",
+      "surfaces": [
+        "desktop",
+        "android-emulator"
+      ],
+      "requiredCapabilities": {
+        "desktop": [],
+        "android-emulator": []
+      },
+      "steps": [
+        "In File Explorer open Folder Nodes actions for the seeded Placement/Move folder (right-click on desktop, long-press on Android). Under Structure choose Move node, replace the destination with / and submit. Expand the new top-level Move and open Move/Move.md; verify its original heading and that Placement/Move is absent.",
+        "On desktop enable Node Graph → Allow drag-and-drop to change node hierarchy. Open the Global graph in 2D and turn on Rearrange nodes. Expand the Vault root and Placement so Move and Placement/Natural are visible. Drag the Move card body to the center of Natural. Verify the proposed Placement/Natural/Move destination and that nothing moves before Confirm. Confirm, then open Placement/Natural/Move/Move.md and verify its original heading and the removal of the old top-level Move path.",
+        "Open Node Contents for Existing and locate its one-image Album (Existing/cover.svg). On desktop move the Node Contents tab into an actual pop-out window and use Copy all image links there; on Android use the same action in the ordinary Contents view. Return to the main Vault editor (desktop) or use the host touch editor (Android) and paste into SafetyPlain/SafetyPlain.md in Source mode using the native Paste action. Check the exact pasted link and the original sentinel text."
+      ],
+      "expected": [
+        "The Move node prompt treats / as the Vault root and moves the whole nested folder and its canonical note once on both surfaces.",
+        "The desktop 2D graph previews the destination and moves the same complete node only after confirmation; the canonical note path and body match the confirmed target.",
+        "The native paste contains exactly one full Vault path to Existing/cover.svg, embedded with the default Album setting. The Existing note and image remain in place and the paste target's original sentinel remains."
+      ]
+    },
+    {
       "id": "explorer-disclosure-and-active-target",
       "title": "Passive Explorer disclosures and active-note creation destination",
       "surfaces": [
