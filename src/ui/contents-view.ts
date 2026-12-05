@@ -616,7 +616,7 @@ export class FolderNodeContentsView extends ItemView {
     const toolbar = container.createDiv({ cls: "folder-nodes-selection-toolbar", attr: { role: "toolbar", "aria-label": t("selectContent") } });
     const summary = toolbar.createDiv({ cls: "folder-nodes-selection-summary" });
     summary.createSpan({ cls: "folder-nodes-selection-count", text: t("selectedCount", { count: this.selectedContent.size }) });
-    const target = this.lastEditor?.file ?? null;
+    const target = this.liveEditorTarget()?.file ?? null;
     summary.createSpan({
       cls: `folder-nodes-selection-target${target === null ? " is-missing" : ""}`,
       text: target === null ? t("noActiveEditor") : t("targetNoteValue", { name: target.basename }),
@@ -727,7 +727,8 @@ export class FolderNodeContentsView extends ItemView {
     if (target === null || this.app.vault.getAbstractFileByPath(target.file.path) !== target.file) return null;
     let live = false;
     this.app.workspace.iterateAllLeaves((leaf) => {
-      if (leaf.view instanceof MarkdownView && leaf.view.file === target.file && leaf.view.editor === target.editor) live = true;
+      if (leaf.view instanceof MarkdownView && leaf.view.file === target.file && leaf.view.editor === target.editor
+        && leaf.view.getMode() === "source") live = true;
     });
     return live ? target : null;
   }

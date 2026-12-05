@@ -278,7 +278,7 @@ export const ru: Readonly<Record<TranslationKey, string>> = {
   "finishSelection": "Завершить выделение",
   "selectedCount": "Выбрано: {count}",
   "targetNoteValue": "Целевая заметка: {name}",
-  "noActiveEditor": "Нет активной заметки Markdown для вставки",
+  "noActiveEditor": "Откройте заметку Markdown в режиме редактирования, чтобы вставить выбранное содержимое.",
   "insertSelected": "Вставить выбранное",
   "insertAsLinks": "Вставить всё как ссылки",
   "copySelectedLinks": "Копировать выбранные ссылки",
