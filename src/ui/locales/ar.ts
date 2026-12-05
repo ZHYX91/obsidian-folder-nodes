@@ -278,7 +278,7 @@ export const ar: Readonly<Record<TranslationKey, string>> = {
   "finishSelection": "إنهاء التحديد",
   "selectedCount": "تم تحديد {count}",
   "targetNoteValue": "الملاحظة الهدف: {name}",
-  "noActiveEditor": "لا توجد ملاحظة Markdown مفتوحة لإدراج المحتوى",
+  "noActiveEditor": "افتح ملاحظة Markdown في وضع التحرير لإدراج المحتوى المحدد.",
   "insertSelected": "إدراج العناصر المحددة",
   "insertAsLinks": "إدراج الكل كروابط",
   "copySelectedLinks": "نسخ الروابط المحددة",

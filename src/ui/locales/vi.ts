@@ -278,7 +278,7 @@ export const vi: Readonly<Record<TranslationKey, string>> = {
   "finishSelection": "Xong chọn",
   "selectedCount": "Đã chọn {count}",
   "targetNoteValue": "Ghi chú đích: {name}",
-  "noActiveEditor": "Không có ghi chú Markdown đang mở để chèn",
+  "noActiveEditor": "Mở ghi chú Markdown ở chế độ chỉnh sửa để chèn nội dung đã chọn.",
   "insertSelected": "Chèn mục đã chọn",
   "insertAsLinks": "Chèn tất cả dưới dạng liên kết",
   "copySelectedLinks": "Sao chép liên kết đã chọn",

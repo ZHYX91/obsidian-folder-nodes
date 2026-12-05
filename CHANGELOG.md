@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep selected Album and Files entries when the target note switches to Reading view. Insert links only into a live editing view, and enable insertion again when editing resumes.
+
 ## 0.14.2 - 2026-12-05
 
 - Move nodes and files to the Vault root reliably. Keep an Explorer drop bound to the nodes shown in its preview, even if a folder at the same path is replaced while the move waits.

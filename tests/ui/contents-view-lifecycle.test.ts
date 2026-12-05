@@ -227,7 +227,7 @@ describe("Node Contents render extension lifecycle", () => {
     };
     const file = Object.assign(new TFile(), { path: "Target.md" });
     const editor = {} as Editor;
-    const markdown = Object.assign(new MarkdownView({} as never), { editor, file });
+    const markdown = Object.assign(new MarkdownView({} as never), { editor, file, getMode: () => "source" });
     let live = true;
     subject.lastEditor = { editor, file };
     subject.app.vault.getAbstractFileByPath = () => file;

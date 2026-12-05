@@ -278,7 +278,7 @@ export const fr: Readonly<Record<TranslationKey, string>> = {
   "finishSelection": "Terminer la sélection",
   "selectedCount": "Sélection : {count}",
   "targetNoteValue": "Note de destination : {name}",
-  "noActiveEditor": "Aucune note Markdown active pour l’insertion",
+  "noActiveEditor": "Ouvrez une note Markdown en mode édition pour insérer le contenu sélectionné.",
   "insertSelected": "Insérer la sélection",
   "insertAsLinks": "Tout insérer sous forme de liens",
   "copySelectedLinks": "Copier les liens sélectionnés",
