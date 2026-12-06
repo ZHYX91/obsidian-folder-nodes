@@ -728,11 +728,12 @@ export class FolderNodeContentsView extends ItemView {
   }
 
   private async copySelectedLinks(): Promise<void> {
-    const text = this.contentLinkText([...this.selectedContent.entries()].map(([path, kind]) => ({ path, kind })), false);
+    const items = this.contentLinkItems([...this.selectedContent.entries()].map(([path, kind]) => ({ path, kind })));
+    const text = formatContentLinks(items);
     if (text === "") return;
     try {
       await writeClipboardText(this.containerEl.ownerDocument, text);
-      new Notice(t("selectedLinksCopied", { count: this.selectedContent.size }));
+      new Notice(t("selectedLinksCopied", { count: items.length }));
     } catch (error) {
       this.actions.reportError(error);
     }
@@ -743,11 +744,17 @@ export class FolderNodeContentsView extends ItemView {
     allAsLinks: boolean,
     sourcePath = this.lastEditor?.file.path ?? this.service.notePathForFolder(this.folderPath),
   ): string {
-    const items: ContentLinkItem[] = entries.flatMap(({ path, kind }) => {
+    return formatContentLinks(this.contentLinkItems(entries, sourcePath), allAsLinks);
+  }
+
+  private contentLinkItems(
+    entries: readonly { path: string; kind: "file" | "media" }[],
+    sourcePath = this.lastEditor?.file.path ?? this.service.notePathForFolder(this.folderPath),
+  ): ContentLinkItem[] {
+    return entries.flatMap(({ path, kind }) => {
       const file = this.app.vault.getAbstractFileByPath(path);
       return file instanceof TFile ? [{ kind, link: this.app.fileManager.generateMarkdownLink(file, sourcePath) }] : [];
     });
-    return formatContentLinks(items, allAsLinks);
   }
 
   private liveEditorTarget(): { editor: Editor; file: TFile } | null {

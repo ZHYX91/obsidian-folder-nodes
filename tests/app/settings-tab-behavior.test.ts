@@ -323,6 +323,27 @@ describe("imperative settings edit state", () => {
     } finally { scan.mockRestore(); tab.hide(); tab.containerEl.remove(); }
   });
 
+  it("retains an unavailable selected emoji font after a rescan without silently selecting the system default", async () => {
+    const { tab, plugin } = fixture();
+    plugin.settings.emojiFont = "Noto Color Emoji";
+    const scan = vi.spyOn(emojiFonts, "detectInstalledEmojiFonts")
+      .mockResolvedValueOnce(["Noto Color Emoji"]).mockResolvedValueOnce([]);
+    try {
+      tab.showManagement();
+      tab.containerEl.querySelector<HTMLButtonElement>("#folder-nodes-settings-tab-icons")!.click();
+      const select = tab.containerEl.querySelector<HTMLSelectElement>('[role="tabpanel"] select')!;
+      await vi.waitFor(() => expect(select.disabled).toBe(false));
+      expect(select.value).toBe("Noto Color Emoji");
+      select.closest(".setting-item")!.querySelector<HTMLElement>(".clickable-icon")!.click();
+      await vi.waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(select.disabled).toBe(false));
+      expect(select.value).toBe("Noto Color Emoji");
+      expect(select.selectedOptions[0]!.textContent).toContain(t("fontUnavailable"));
+      expect(plugin.settings.emojiFont).toBe("Noto Color Emoji");
+      expect(plugin.saveSettings).not.toHaveBeenCalled();
+    } finally { scan.mockRestore(); tab.hide(); tab.containerEl.remove(); }
+  });
+
   it("retains a guide across tab switches and forgets it when settings close", () => {
     const { tab } = fixture();
     const select = (id: string) => tab.containerEl.querySelector<HTMLButtonElement>(`#folder-nodes-settings-tab-${id}`)!.click();
