@@ -279,6 +279,7 @@ export const ko: Readonly<Record<TranslationKey, string>> = {
   "selectedCount": "{count}개 선택됨",
   "targetNoteValue": "대상 노트: {name}",
   "noActiveEditor": "선택한 내용을 삽입하려면 Markdown 노트를 편집 모드로 여세요.",
+  "contentInsertUnconfirmed": "삽입 결과를 확인할 수 없습니다. 선택 항목은 유지됩니다. 다시 시도하기 전에 노트를 확인하세요.",
   "insertSelected": "선택한 항목 삽입",
   "insertAsLinks": "모두 링크로 삽입",
   "copySelectedLinks": "선택한 링크 복사",

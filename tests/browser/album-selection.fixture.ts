@@ -31,7 +31,11 @@ Object.assign(window, { albumFixture: {
     Object.assign(fake.app.vault, { getResourcePath: () => "" });
     Object.assign(fake.app.fileManager, { generateMarkdownLink: (file: TFile) => `[[${file.name}]]` });
     const file = fake.addFile("Vault.md");
-    const editor = { replaceSelection: (text: string) => { inserted += text; } } as Editor;
+    const editor = {
+      replaceSelection: (text: string) => { inserted += text; }, getValue: () => inserted,
+      listSelections: () => [{ anchor: { line: 0, ch: inserted.length }, head: { line: 0, ch: inserted.length } }],
+      posToOffset: (position: { line: number; ch: number }) => position.ch,
+    } as unknown as Editor;
     let mode: "source" | "preview" = "source";
     const markdown = Object.assign(new MarkdownView(), { file, editor, getMode: () => mode });
     Object.assign(fake.app.workspace, {

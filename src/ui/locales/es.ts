@@ -279,6 +279,7 @@ export const es: Readonly<Record<TranslationKey, string>> = {
   "selectedCount": "Elementos seleccionados: {count}",
   "targetNoteValue": "Nota de destino: {name}",
   "noActiveEditor": "Abre una nota Markdown en modo de edición para insertar el contenido seleccionado.",
+  "contentInsertUnconfirmed": "No se pudo confirmar la inserción. Se conserva tu selección; revisa la nota antes de volver a intentarlo.",
   "insertSelected": "Insertar selección",
   "insertAsLinks": "Insertar todo como enlaces",
   "copySelectedLinks": "Copiar enlaces seleccionados",

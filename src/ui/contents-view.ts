@@ -695,7 +695,35 @@ export class FolderNodeContentsView extends ItemView {
     }
     const text = this.contentLinkText([...this.selectedContent.entries()].map(([path, kind]) => ({ path, kind })), allAsLinks, target.file.path);
     if (text === "") return;
-    target.editor.replaceSelection(text);
+    const sourcePath = target.file.path;
+    const targetIsCurrent = (): boolean => {
+      const current = this.liveEditorTarget();
+      return current?.editor === target.editor && current.file === target.file && target.file.path === sourcePath;
+    };
+    let confirmed = false;
+    try {
+      const source = target.editor.getValue();
+      const ranges = target.editor.listSelections().map(({ anchor, head }) => {
+        const start = target.editor.posToOffset(anchor);
+        const end = target.editor.posToOffset(head);
+        return { from: Math.min(start, end), to: Math.max(start, end) };
+      }).sort((a, b) => b.from - a.from);
+      let expected = source;
+      for (const range of ranges) expected = expected.slice(0, range.from) + text + expected.slice(range.to);
+      if (ranges.length > 0 && targetIsCurrent() && target.editor.getValue() === source) {
+        // replaceSelection keeps the host's multiple-cursor behavior. A filter may
+        // reject or rewrite it; never clear the content selection on dispatch alone.
+        target.editor.replaceSelection(text);
+        confirmed = targetIsCurrent() && target.editor.getValue() === expected;
+      }
+    } catch {
+      // The host may throw before or after applying an edit. Keep its actual result
+      // and the user's content selection; a compensating write could overwrite it.
+    }
+    if (!confirmed) {
+      new Notice(t("contentInsertUnconfirmed"));
+      return;
+    }
     this.finishSelection();
   }
 

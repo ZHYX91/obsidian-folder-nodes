@@ -20,7 +20,11 @@ describe("Contents insertion editor mode", () => {
     const file = fake.addFile("Draft.md", "Saved text");
     let buffer = "Unsaved text";
     const replaceSelection = vi.fn((text: string) => { buffer += text; });
-    const editor = { replaceSelection, getValue: () => buffer } as unknown as Editor;
+    const editor = {
+      replaceSelection, getValue: () => buffer,
+      listSelections: () => [{ anchor: { line: 0, ch: buffer.length }, head: { line: 0, ch: buffer.length } }],
+      posToOffset: (position: { line: number; ch: number }) => position.ch,
+    } as unknown as Editor;
     let mode: "source" | "preview" = "source";
     const markdown = Object.assign(new MarkdownView({} as never), { file, editor, getMode: () => mode });
     Object.assign(fake.app.workspace, {

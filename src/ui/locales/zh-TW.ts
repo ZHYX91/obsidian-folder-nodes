@@ -279,6 +279,7 @@ export const zhTW: Readonly<Record<TranslationKey, string>> = {
   "selectedCount": "已選 {count} 項",
   "targetNoteValue": "目標筆記：{name}",
   "noActiveEditor": "請開啟 Markdown 筆記並切換至編輯模式，再插入所選內容。",
+  "contentInsertUnconfirmed": "無法確認插入結果。已保留所選內容，請先檢查筆記，再決定是否重試。",
   "insertSelected": "插入所選內容",
   "insertAsLinks": "全部作為連結插入",
   "copySelectedLinks": "複製所選連結",
