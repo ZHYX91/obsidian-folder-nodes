@@ -63,7 +63,6 @@ export default class FolderNodesPlugin extends Plugin {
   private explorer!: ExplorerAdapter;
   protected readonly references = new ReferenceIndex();
   private refreshScheduler: RefreshScheduler | null = null;
-  private reconcileBatches = new Map<string, { timer: number; entries: Map<string, "create" | "delete"> }>();
   private reconciliationReady = false;
   private reconcileNoticeTimer: number | null = null;
   private reconcileErrorCount = 0;
@@ -212,8 +211,6 @@ export default class FolderNodesPlugin extends Plugin {
     this.visualPickers.clear();
     this.refreshScheduler?.cancel();
     this.refreshScheduler = null;
-    for (const batch of this.reconcileBatches.values()) window.clearTimeout(batch.timer);
-    this.reconcileBatches.clear();
     this.unresolvedLinkDocuments.clear();
     this.removeLinkNavigation?.();
     this.removeLinkNavigation = null;
@@ -562,14 +559,14 @@ export default class FolderNodesPlugin extends Plugin {
     this.registerEvent(this.app.vault.on("create", (entry) => {
       if (entry instanceof TFile) this.metadataFingerprints.set(entry.path, this.metadataFingerprint(entry));
       if (this.service.consumeExpectedEvent("create", entry.path)) { this.refreshVisuals(entry.path); return; }
-      this.scheduleReconcile(entry.path, "create");
+      if (this.reconciliationReady) this.refreshVisuals();
     }));
     this.registerEvent(this.app.vault.on("delete", (entry) => {
       this.removeMetadataFingerprints(entry.path, entry instanceof TFolder);
       const affected = this.references.removeSource(entry.path, entry instanceof TFolder);
       for (const path of affected) this.refreshVisuals(path, "reference");
       if (this.service.consumeExpectedEvent("delete", entry.path)) { this.refreshVisuals(entry.path); return; }
-      this.scheduleReconcile(entry.path, "delete");
+      if (this.reconciliationReady) this.refreshVisuals();
     }));
     this.registerEvent(this.app.vault.on("rename", (entry, oldPath) => {
       this.remapMetadataFingerprints(entry.path, oldPath, entry instanceof TFolder);
@@ -649,30 +646,6 @@ export default class FolderNodesPlugin extends Plugin {
       const suffix = key.slice(normalizedOld.length);
       this.metadataFingerprints.set(`${normalizedNew}${suffix}`, fingerprint);
     }
-  }
-
-  private scheduleReconcile(path: string, kind: "create" | "delete"): void {
-    if (!this.reconciliationReady) return;
-    const key = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : path;
-    const existing = this.reconcileBatches.get(key);
-    if (existing !== undefined) window.clearTimeout(existing.timer);
-    const entries = existing?.entries ?? new Map<string, "create" | "delete">();
-    entries.set(path, kind);
-    const timer = window.setTimeout(() => {
-      this.reconcileBatches.delete(key);
-      void (async () => {
-        for (const [entryPath, entryKind] of entries) {
-          try {
-            if (entryKind === "create") await this.service.reconcileCreated(entryPath);
-            else await this.service.reconcileDeleted(entryPath);
-          } catch (error) {
-            this.reportReconcileError(error);
-          }
-        }
-        this.refreshVisuals();
-      })();
-    }, 750);
-    this.reconcileBatches.set(key, { timer, entries });
   }
 
   private registerUnresolvedLinkDocument(document: Document): void {

@@ -81,6 +81,35 @@ const INCOMPATIBLE_DATA = [
 
 afterEach(() => { setLanguage("en"); vi.restoreAllMocks(); });
 
+it("coalesces external creates and deletes into one refresh without repairing their paths", () => {
+  const fake = new FakeObsidian();
+  const rootNote = fake.addFile("Vault.md");
+  const callbacks = new Map<string, (entry: unknown) => void>();
+  Reflect.set(fake.app.vault, "on", (event: string, callback: (entry: unknown) => void) => { callbacks.set(event, callback); });
+  Reflect.set(fake.app.workspace, "on", () => null);
+  Reflect.set(fake.app.metadataCache, "on", () => null);
+  const plugin = new FolderNodesPlugin(fake.app, { id: "folder-nodes", name: "Folder Nodes" } as PluginManifest);
+  const refresh = vi.fn();
+  const scheduled = vi.fn(() => 1);
+  const scheduler = new RefreshScheduler(refresh, 100, scheduled, () => undefined);
+  Reflect.set(plugin, "registerEvent", () => undefined);
+  Reflect.set(plugin, "service", new NodeService(fake.app, () => DEFAULT_SETTINGS));
+  Reflect.set(plugin, "refreshScheduler", scheduler);
+  Reflect.set(plugin, "reconciliationReady", true);
+  Reflect.get(plugin, "registerEvents").call(plugin);
+
+  callbacks.get("create")!(fake.addFolder("FolderOnly"));
+  callbacks.get("create")!(fake.addFile("Loose.md", "ordinary note"));
+  fake.remove(rootNote.path);
+  callbacks.get("delete")!(rootNote);
+  expect(scheduled).toHaveBeenCalledOnce();
+  scheduler.flush();
+  expect(refresh).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ full: true }));
+  expect(fake.files.has("Vault.md")).toBe(false);
+  expect(fake.files.has("FolderOnly/FolderOnly.md")).toBe(false);
+  expect(fake.contents.get("Loose.md")).toBe("ordinary note");
+});
+
 it("refreshes a modified album path without rebuilding Explorer or graph views", async () => {
   const fake = new FakeObsidian();
   const media = Array.from({ length: 203 }, (_, i) => {

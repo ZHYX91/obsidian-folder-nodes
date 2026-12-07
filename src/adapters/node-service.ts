@@ -768,22 +768,6 @@ export class NodeService {
     });
   }
 
-  public reconcileCreated(path: string): Promise<void> {
-    return this.exclusive(async () => {
-      // Native creation remains native. A new folder or Markdown file is surfaced
-      // as an incomplete node until the user completes it or marks it unmanaged.
-      void path;
-    });
-  }
-
-  public reconcileDeleted(path: string): Promise<void> {
-    return this.exclusive(async () => {
-      // Deleting a Node Note intentionally leaves an incomplete folder-side node. Never
-      // recreate user-deleted content in a background reconciliation pass.
-      void path;
-    });
-  }
-
   public reconcileRenamed(entry: TAbstractFile, oldPath: string): Promise<void> {
     return this.exclusive(async () => {
       if (!this.automaticWritesAllowed()) return;

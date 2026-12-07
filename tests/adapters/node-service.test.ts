@@ -1037,16 +1037,6 @@ describe("NodeService structural safety", () => {
     expect(file.path).toBe("COM⁴.pdf");
   });
 
-  it("keeps a deleted Root Node Note deleted", async () => {
-    const fake = new FakeObsidian();
-    fake.addFile("Vault.md", "root body");
-    fake.remove("Vault.md");
-
-    await service(fake).reconcileDeleted("Vault.md");
-
-    expect(fake.files.has("Vault.md")).toBe(false);
-  });
-
   it("leaves the Vault root in place when the Root Node Note is natively renamed", async () => {
     const fake = new FakeObsidian();
     const note = fake.addFile("Vault.md", "root body");
@@ -1167,9 +1157,6 @@ describe("NodeService structural safety", () => {
     fake.addFolder("FolderOnly");
     fake.addFile("Loose.md", "ordinary");
     const nodes = service(fake);
-
-    await nodes.reconcileCreated("FolderOnly");
-    await nodes.reconcileCreated("Loose.md");
 
     expect(fake.files.has("FolderOnly/FolderOnly.md")).toBe(false);
     expect(fake.requireFile("Loose.md")).toBeDefined();
