@@ -1,4 +1,4 @@
-import { Menu, type Editor, ItemView, MarkdownView, Notice, setIcon, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
+import { Menu, type Editor, ItemView, type MarkdownView, Notice, setIcon, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
 
 import {
   breadcrumbItems,
@@ -26,7 +26,7 @@ import { PlacementSession } from "../core/placement-session";
 import { placementFeedback } from "../presentation/placement-feedback";
 import { renderContentsStatus } from "./contents-status";
 import { writeClipboardText } from "../shared/workspace-documents";
-import { findSourceEditorView } from "../adapters/source-editor";
+import { findSourceEditorView } from "../presentation/source-editor";
 
 const IMAGE_EXTENSIONS = new Set(["avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "svg", "webp"]);
 const VIDEO_EXTENSIONS = new Set(["m4v", "mkv", "mov", "mp4", "webm"]);

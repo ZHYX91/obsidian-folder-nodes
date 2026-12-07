@@ -44,7 +44,7 @@ import { formatError, setLanguage, t } from "../ui/i18n";
 import { RuntimeStyles } from "../ui/runtime-styles";
 import { onLayoutReadyOnce } from "./layout-ready";
 import { DocumentEventRegistry } from "./document-event-registry";
-import { findSourceEditorView } from "../adapters/source-editor";
+import { findSourceEditorView } from "../presentation/source-editor";
 import { claimPeriodicLink, interceptLinkNavigation, type OpenLinkArgs } from "./link-navigation";
 import { folderNodesMetadataFingerprint, moveFolderNodesReferences, registerFolderNodesMetadataEvents } from "./metadata-refresh";
 import { FolderNodesSettingTab } from "./settings-tab";
