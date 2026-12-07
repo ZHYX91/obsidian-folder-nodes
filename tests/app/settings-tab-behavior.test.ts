@@ -79,11 +79,10 @@ it("saves the Node Graph reparenting preference through its labeled switch", asy
     tab.containerEl.querySelector<HTMLButtonElement>("#folder-nodes-settings-tab-nodeGraph")!.click();
     const toggle = tab.containerEl.querySelector<HTMLInputElement>('[data-folder-nodes-setting-key="allowNodeReparenting"] input')!;
     expect(toggle.checked).toBe(false);
-    expect(tab.getControlValue("allowNodeReparenting")).toBe(false);
+    expect(plugin.settings.nodeGraph.allowNodeReparenting).toBe(false);
     toggle.click();
     await vi.waitFor(() => expect(plugin.saveSettings).toHaveBeenCalledOnce());
-    expect(tab.getControlValue("allowNodeReparenting")).toBe(true);
-    await expect(tab.setControlValue("allowNodeReparenting", "true")).rejects.toThrow();
+    expect(plugin.settings.nodeGraph.allowNodeReparenting).toBe(true);
   } finally { tab.hide(); tab.containerEl.remove(); }
 });
 

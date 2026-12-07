@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, type DropdownComponent, type ExtraButtonComponent, type Setting, type SettingDefinitionItem } from "obsidian";
+import { App, Notice, PluginSettingTab, type DropdownComponent, type ExtraButtonComponent, type SettingDefinitionItem } from "obsidian";
 
 import type FolderNodesPlugin from "./plugin";
 import { isEmojiFontPreference, SYSTEM_EMOJI_FONT, type EmojiFontFamily } from "../core/emoji-font";
@@ -15,7 +15,7 @@ import { PromptModal } from "../ui/prompt-modal";
 import { addSettingsTabArrows } from "../ui/settings-tab-arrows";
 import { detectInstalledEmojiFonts } from "../ui/emoji-fonts";
 import { formatError, interfaceTextDirection, resolvedLanguage, t } from "../ui/i18n";
-import { isInterfaceLanguage, languageOptions } from "../core/interface-languages";
+import { languageOptions } from "../core/interface-languages";
 import { renderVisual } from "../presentation/render-visual";
 
 type TabId = "general" | "management" | "icons" | "naming" | "nodeGraph";
@@ -23,10 +23,6 @@ type ExemptionKind = "leaf" | "folder";
 
 const TABS: TabId[] = ["general", "management", "icons", "naming", "nodeGraph"];
 
-// Declarative settings are intentionally inactive. Obsidian 1.13 bypasses
-// display() for non-empty definitions, removing the established top-tab surface
-// and degrading the settings experience. Retain dormant definitions for tests only.
-const ENABLE_DECLARATIVE_SETTINGS = false;
 const PANEL_ID = "folder-nodes-settings-panel";
 
 export class FolderNodesSettingTab extends PluginSettingTab {
@@ -41,120 +37,8 @@ export class FolderNodesSettingTab extends PluginSettingTab {
 
   public showManagement(): void { this.selectTab("management", true); }
 
-  public override getSettingDefinitions(): SettingDefinitionItem[] {
-    return ENABLE_DECLARATIVE_SETTINGS ? this.getDeclarativeSettingDefinitions() : [];
-  }
-
-  public getDeclarativeSettingDefinitions(): SettingDefinitionItem[] {
-    return [
-      { type: "page", name: t("general"), items: this.generalDefinitions() },
-      { type: "page", name: t("management"), items: this.managementDefinitions() },
-      { type: "page", name: t("icons"), items: this.iconDefinitions() },
-      { type: "page", name: t("naming"), items: this.namingDefinitions() },
-      { type: "page", name: t("nodeGraph"), items: this.nodeGraphDefinitions() },
-    ];
-  }
-
-  public override getControlValue(key: string): unknown {
-    const settings = this.plugin.settings;
-    const values: Record<string, unknown> = {
-      albumCopyFormat: settings.albumCopyFormat,
-      albumCopyBlankLines: settings.albumCopyBlankLines,
-      language: settings.language,
-      homepageEnabled: settings.homepageEnabled,
-      openHomepageOnStartup: settings.openHomepageOnStartup,
-      hiddenNodesEnabled: settings.hiddenNodesEnabled,
-      iconInheritance: settings.iconInheritance,
-      emojiFont: settings.emojiFont,
-      explorerIconPosition: settings.explorerIconPosition,
-      showIconInNoteTitle: settings.showIconInNoteTitle,
-      addSelectionAlias: settings.addSelectionAlias,
-      createNodesFromLinks: settings.createNodesFromLinks,
-      confirmSelectionCreation: settings.confirmSelectionCreation,
-      nodeGraphEnabled: settings.nodeGraph.enabled,
-      nodeGraphDefaultDimension: settings.nodeGraph.defaultDimension,
-      allowNodeReparenting: settings.nodeGraph.allowNodeReparenting,
-      nodeGraphLayoutDirection: settings.nodeGraph.layoutDirection,
-      prefixEnabled: settings.prefix.enabled,
-      prefixSource: settings.prefix.source,
-      prefixSeparator: settings.prefix.separator,
-      prefixCustomText: settings.prefix.customText,
-      prefixTimestampFormat: settings.prefix.timestampFormat,
-      suffixEnabled: settings.suffix.enabled,
-      suffixSource: settings.suffix.source,
-      suffixSeparator: settings.suffix.separator,
-      suffixCustomText: settings.suffix.customText,
-      suffixTimestampFormat: settings.suffix.timestampFormat,
-    };
-    return values[key];
-  }
-
-  public override async setControlValue(key: string, value: unknown): Promise<void> {
-    assertSettingsWritable(this.plugin.getSettingsCompatibility());
-    const settings = this.plugin.settings;
-    let reconcileNodeGraph = false;
-    let languageChanged = false;
-    switch (key) {
-      case "albumCopyFormat":
-        if (value !== "embed" && value !== "link") throw new Error("Unsupported album copy format");
-        settings.albumCopyFormat = value;
-        break;
-      case "albumCopyBlankLines": settings.albumCopyBlankLines = Boolean(value); break;
-      case "language":
-        if (!isInterfaceLanguage(value)) throw new Error("Unsupported language");
-        settings.language = value;
-        languageChanged = true;
-        new Notice(t("reloadLanguage"));
-        break;
-      case "homepageEnabled": settings.homepageEnabled = Boolean(value); this.plugin.refreshVisuals(); break;
-      case "openHomepageOnStartup": settings.openHomepageOnStartup = Boolean(value); break;
-      case "hiddenNodesEnabled": settings.hiddenNodesEnabled = Boolean(value); reconcileNodeGraph = true; break;
-      case "iconInheritance": settings.iconInheritance = Boolean(value); this.plugin.refreshVisuals(); break;
-      case "emojiFont":
-        if (!isEmojiFontPreference(value)) throw new Error("Unsupported Emoji font");
-        settings.emojiFont = value;
-        this.plugin.applyEmojiFontSetting();
-        break;
-      case "explorerIconPosition":
-        if (value !== "before" && value !== "after" && value !== "hidden") throw new Error("Unsupported icon position");
-        settings.explorerIconPosition = value;
-        this.plugin.refreshVisuals();
-        break;
-      case "showIconInNoteTitle": settings.showIconInNoteTitle = Boolean(value); this.plugin.refreshVisuals(); break;
-      case "addSelectionAlias": settings.addSelectionAlias = Boolean(value); break;
-      case "createNodesFromLinks": settings.createNodesFromLinks = Boolean(value); break;
-      case "confirmSelectionCreation": settings.confirmSelectionCreation = Boolean(value); break;
-      case "nodeGraphEnabled": settings.nodeGraph.enabled = Boolean(value); reconcileNodeGraph = true; break;
-      case "allowNodeReparenting":
-        if (typeof value !== "boolean") throw new Error("Expected a boolean for Node Graph reparenting");
-        settings.nodeGraph.allowNodeReparenting = value;
-        break;
-      case "nodeGraphDefaultDimension":
-        if (value !== "2d" && value !== "3d") throw new Error("Unsupported Node Graph dimension");
-        settings.nodeGraph.defaultDimension = value;
-        break;
-      case "nodeGraphLayoutDirection":
-        if (value !== "left-to-right" && value !== "top-to-bottom") throw new Error("Unsupported Node Graph layout direction");
-        settings.nodeGraph.layoutDirection = value;
-        reconcileNodeGraph = true;
-        break;
-      case "prefixEnabled": settings.prefix.enabled = Boolean(value); break;
-      case "prefixSource": settings.prefix.source = this.namingSource(value); break;
-      case "prefixSeparator": settings.prefix.separator = String(value); break;
-      case "prefixCustomText": settings.prefix.customText = String(value); break;
-      case "prefixTimestampFormat": settings.prefix.timestampFormat = this.timestampFormat(value); break;
-      case "suffixEnabled": settings.suffix.enabled = Boolean(value); break;
-      case "suffixSource": settings.suffix.source = this.namingSource(value); break;
-      case "suffixSeparator": settings.suffix.separator = String(value); break;
-      case "suffixCustomText": settings.suffix.customText = String(value); break;
-      case "suffixTimestampFormat": settings.suffix.timestampFormat = this.timestampFormat(value); break;
-      default: throw new Error(`Unsupported Folder Nodes setting: ${key}`);
-    }
-    if (languageChanged) await this.plugin.applyLanguageSetting();
-    else await this.plugin.saveSettings();
-    if (reconcileNodeGraph) await this.plugin.reconcileSettingsChange();
-    updateDeclarativeSettingTab(this);
-  }
+  // Nonempty definitions bypass the custom tab layout in Obsidian.
+  public override getSettingDefinitions(): SettingDefinitionItem[] { return []; }
 
   public override hide(): void {
     this.removeTabArrows?.();
@@ -278,114 +162,6 @@ export class FolderNodesSettingTab extends PluginSettingTab {
           : id === "naming" ? t("naming") : t("nodeGraph");
   }
   private tabId(id: TabId): string { return `folder-nodes-settings-tab-${id}`; }
-
-  private generalDefinitions(): SettingDefinitionItem[] {
-    return [
-      { name: t("language"), desc: t("languageDesc"), control: { type: "dropdown", key: "language", defaultValue: "auto", options: languageOptions(t("auto")) } },
-      { name: t("contentView"), desc: t("contentViewDesc"), searchable: false },
-      { name: t("albumCopyFormat"), desc: t("albumCopyFormatDesc"), control: { type: "dropdown", key: "albumCopyFormat", defaultValue: "embed", options: { embed: t("albumCopyEmbed"), link: t("albumCopyLink") } } },
-      { name: t("albumCopyBlankLines"), desc: t("albumCopyBlankLinesDesc"), control: { type: "toggle", key: "albumCopyBlankLines", defaultValue: false } },
-      { name: t("applyHiddenNodes"), desc: t("applyHiddenNodesDesc"), control: { type: "toggle", key: "hiddenNodesEnabled", defaultValue: true } },
-      { name: t("enableHomepage"), desc: t("enableHomepageDesc"), control: { type: "toggle", key: "homepageEnabled", defaultValue: false } },
-      { name: t("openHomepageOnStartup"), desc: t("openHomepageOnStartupDesc"), visible: this.plugin.settings.homepageEnabled, control: { type: "toggle", key: "openHomepageOnStartup", defaultValue: false } },
-      this.actionDefinition(t("openHomepage"), t("openHomepageDesc"), (setting) => {
-        setting.addButton((button) => { button.setButtonText(t("openHomepage")).setDisabled(!this.plugin.settings.homepageEnabled).onClick(() => void this.plugin.openHomepage()); });
-      }),
-    ];
-  }
-
-  private managementDefinitions(): SettingDefinitionItem[] {
-    return [
-      ...this.unmanagedRuleDefinitions("leaf"),
-      ...this.unmanagedRuleDefinitions("folder"),
-      this.actionDefinition(t("batchOrganize"), t("batchOrganizeDesc"), (setting) => {
-        setting.addButton((button) => { button.setCta().setButtonText(t("previewOrganizePlan")).onClick(() => { this.plugin.openBatchOrganize(); }); });
-      }),
-      this.actionDefinition(t("propertyMigration"), t("propertyMigrationDesc"), (setting) => {
-        setting.addButton((button) => { button.setButtonText(t("previewPropertyMigration")).onClick(() => { this.plugin.openPropertyMigration(); }); });
-      }),
-      this.actionDefinition(t("health"), t("healthDesc"), (setting) => {
-        setting.addButton((button) => { button.setButtonText(t("health")).onClick(() => { this.plugin.showHealth(); }); });
-      }),
-    ];
-  }
-
-  private iconDefinitions(): SettingDefinitionItem[] {
-    return [
-      { name: t("iconInheritance"), desc: t("iconInheritanceDesc"), control: { type: "toggle", key: "iconInheritance", defaultValue: true } },
-      { name: t("explorerIconPosition"), desc: t("explorerIconPositionDesc"), control: { type: "dropdown", key: "explorerIconPosition", defaultValue: "before", options: { before: t("beforeName"), after: t("afterName"), hidden: t("hidden") } } },
-      { name: t("showIconInNoteTitle"), desc: t("showIconInNoteTitleDesc"), control: { type: "toggle", key: "showIconInNoteTitle", defaultValue: false } },
-    ];
-  }
-
-  private namingDefinitions(): SettingDefinitionItem[] {
-    const settings = this.plugin.settings;
-    const sourceOptions = { "current-file": t("currentFile"), "current-node": t("currentNode"), "current-heading": t("currentHeading"), timestamp: t("timestamp"), custom: t("customText") };
-    return [
-      { name: t("confirmSelectionCreation"), desc: t("confirmSelectionCreationDesc"), control: { type: "toggle", key: "confirmSelectionCreation", defaultValue: true } },
-      { name: t("aliases"), desc: t("aliasesDesc"), control: { type: "toggle", key: "addSelectionAlias", defaultValue: true } },
-      { name: t("createNodesFromLinks"), desc: t("createNodesFromLinksDesc"), control: { type: "toggle", key: "createNodesFromLinks", defaultValue: false } },
-      { name: `${t("prefix")}: ${t("enabled")}`, control: { type: "toggle", key: "prefixEnabled", defaultValue: false } },
-      { name: `${t("prefix")}: ${t("source")}`, visible: settings.prefix.enabled, control: { type: "dropdown", key: "prefixSource", defaultValue: "current-file", options: sourceOptions } },
-      { name: `${t("prefix")}: ${t("separator")}`, visible: settings.prefix.enabled, control: { type: "text", key: "prefixSeparator" } },
-      { name: `${t("prefix")}: ${t("customText")}`, visible: settings.prefix.enabled && settings.prefix.source === "custom", control: { type: "text", key: "prefixCustomText" } },
-      { name: `${t("prefix")}: ${t("timestampFormat")}`, desc: t("timestampFormatDesc"), visible: settings.prefix.enabled && settings.prefix.source === "timestamp", control: { type: "text", key: "prefixTimestampFormat" } },
-      { name: `${t("suffix")}: ${t("enabled")}`, control: { type: "toggle", key: "suffixEnabled", defaultValue: false } },
-      { name: `${t("suffix")}: ${t("source")}`, visible: settings.suffix.enabled, control: { type: "dropdown", key: "suffixSource", defaultValue: "timestamp", options: sourceOptions } },
-      { name: `${t("suffix")}: ${t("separator")}`, visible: settings.suffix.enabled, control: { type: "text", key: "suffixSeparator" } },
-      { name: `${t("suffix")}: ${t("customText")}`, visible: settings.suffix.enabled && settings.suffix.source === "custom", control: { type: "text", key: "suffixCustomText" } },
-      { name: `${t("suffix")}: ${t("timestampFormat")}`, desc: t("timestampFormatDesc"), visible: settings.suffix.enabled && settings.suffix.source === "timestamp", control: { type: "text", key: "suffixTimestampFormat" } },
-      { name: t("preview"), desc: this.plugin.previewSelectionName(t("sampleSelection")), searchable: false },
-    ];
-  }
-
-  private nodeGraphDefinitions(): SettingDefinitionItem[] {
-    return [
-      { name: t("enableNodeGraph"), desc: t("enableNodeGraphDesc"), control: { type: "toggle", key: "nodeGraphEnabled", defaultValue: true } },
-      { name: t("allowNodeReparenting"), desc: t("allowNodeReparentingDesc"), control: { type: "toggle", key: "allowNodeReparenting", defaultValue: false } },
-      { name: t("nodeGraphDefaultDimension"), control: { type: "dropdown", key: "nodeGraphDefaultDimension", defaultValue: "2d", options: { "2d": "2D", "3d": "3D" } } },
-      { name: t("nodeGraphLayoutDirection"), desc: t("nodeGraphLayoutDirectionDesc"), control: { type: "dropdown", key: "nodeGraphLayoutDirection", defaultValue: "left-to-right", options: { "left-to-right": t("nodeGraphLeftToRight"), "top-to-bottom": t("nodeGraphTopToBottom") } } },
-    ];
-  }
-
-  private unmanagedRuleDefinitions(kind: ExemptionKind): SettingDefinitionItem[] {
-    const paths = kind === "leaf" ? this.plugin.settings.leafNoteExemptions : this.plugin.settings.ignoredFolders;
-    const prefixes = kind === "leaf" ? this.plugin.settings.leafNotePrefixes : this.plugin.settings.ignoredFolderPrefixes;
-    const heading = kind === "leaf" ? t("leafExemptions") : t("folderExemptions");
-    const rules = [
-      ...paths.map((value) => ({ type: "path" as const, value })),
-      ...prefixes.map((value) => ({ type: "prefix" as const, value })),
-    ];
-    const items = [
-      ...paths.map((path) => ({ name: path, desc: t("exactPathRule") })),
-      ...prefixes.map((prefix) => ({ name: t("nameStartsWith", { prefix }), desc: t("nameStartRule") })),
-    ];
-    return [
-      {
-        type: "list",
-        heading,
-        emptyState: t("noUnmanagedRules"),
-        items,
-        onDelete: (index) => {
-          const rule = rules[index];
-          if (rule !== undefined) void this.removeUnmanagedRule(kind, rule.type, rule.value);
-        },
-      },
-      this.actionDefinition(t("addRule"), t("addRuleDesc"), (setting) => {
-        setting.addButton((button) => button.setButtonText(t("addPathRule")).onClick(() => this.promptExemption(kind)));
-        setting.addButton((button) => button.setButtonText(t("addNameStartRule")).onClick(() => this.promptPrefix(kind)));
-      }),
-    ];
-  }
-
-  private actionDefinition(name: string, desc: string, render: (setting: Setting) => void): SettingDefinitionItem {
-    return { name, desc, searchable: false, render };
-  }
-
-  private namingSource(value: unknown): NamingPart["source"] {
-    if (value === "current-file" || value === "current-node" || value === "current-heading" || value === "timestamp" || value === "custom") return value;
-    throw new Error("Unsupported naming source");
-  }
 
   private renderGeneral(panel: HTMLElement): void {
     new LabeledSetting(panel).setFocusKey("language").setName(t("language")).setDesc(t("languageDesc")).addDropdown((dropdown) => dropdown
@@ -634,7 +410,11 @@ export class FolderNodesSettingTab extends PluginSettingTab {
       .setFocusKey("allowNodeReparenting")
       .setName(t("allowNodeReparenting"))
       .setDesc(t("allowNodeReparentingDesc"))
-      .addSwitch(settings.allowNodeReparenting, (value) => this.setControlValue("allowNodeReparenting", value));
+      .addSwitch(settings.allowNodeReparenting, async (value) => {
+        assertSettingsWritable(this.plugin.getSettingsCompatibility());
+        settings.allowNodeReparenting = value;
+        await this.saveNodeGraphSettings(false);
+      });
     new LabeledSetting(panel).setName(t("nodeGraphPerformance")).setDesc(t("nodeGraphPerformanceDesc")).setHeading();
     this.renderGraphNumberSetting(panel, "largeGraphThreshold", t("nodeGraphCanvasThreshold"), t("nodeGraphCanvasThresholdDesc"), 50, 10_000);
     this.renderGraphNumberSetting(panel, "overviewEdgeLimit", t("nodeGraphEdgeLimit"), t("nodeGraphEdgeLimitDesc"), 100, 100_000);
@@ -695,7 +475,6 @@ export class FolderNodesSettingTab extends PluginSettingTab {
   private async saveNodeGraphSettings(refresh: boolean): Promise<void> {
     await this.plugin.saveSettings();
     if (refresh) await this.plugin.reconcileSettingsChange();
-    updateDeclarativeSettingTab(this);
   }
 
   private renderNamingGuide(panel: HTMLElement): void {
@@ -778,12 +557,6 @@ export class FolderNodesSettingTab extends PluginSettingTab {
     }
   }
 
-  private timestampFormat(value: unknown): string {
-    const format = String(value);
-    if (!isValidMomentTimestampFormat(format)) throw new Error("Unsupported Obsidian/Moment timestamp format");
-    return format;
-  }
-
   private renderUnmanagedGroup(panel: HTMLElement, kind: ExemptionKind): void {
     const paths = kind === "leaf" ? this.plugin.settings.leafNoteExemptions : this.plugin.settings.ignoredFolders;
     const prefixes = kind === "leaf" ? this.plugin.settings.leafNotePrefixes : this.plugin.settings.ignoredFolderPrefixes;
@@ -823,7 +596,6 @@ export class FolderNodesSettingTab extends PluginSettingTab {
       await this.plugin.saveSettings();
       await this.plugin.reconcileSettingsChange();
       this.display();
-      updateDeclarativeSettingTab(this);
     }).open();
   }
 
@@ -837,7 +609,6 @@ export class FolderNodesSettingTab extends PluginSettingTab {
       await this.plugin.saveSettings();
       await this.plugin.reconcileSettingsChange();
       this.display();
-      updateDeclarativeSettingTab(this);
     }).open();
   }
 
@@ -857,16 +628,10 @@ export class FolderNodesSettingTab extends PluginSettingTab {
       new Notice(formatError(error), 8000);
     } finally {
       this.display();
-      updateDeclarativeSettingTab(this);
     }
   }
 
   private updatePreview(panel: HTMLElement): void {
     panel.querySelector<HTMLElement>(".folder-nodes-name-preview-value")?.setText(this.plugin.previewSelectionName(t("sampleSelection")));
   }
-}
-
-function updateDeclarativeSettingTab(settingTab: object): void {
-  const update: unknown = Reflect.get(settingTab, "update");
-  if (typeof update === "function") Reflect.apply(update, settingTab, []);
 }
