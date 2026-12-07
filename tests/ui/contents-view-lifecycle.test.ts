@@ -223,7 +223,7 @@ describe("Node Contents render extension lifecycle", () => {
         workspace: { iterateAllLeaves(callback: (leaf: { view: MarkdownView }) => void): void };
       };
       lastEditor: { editor: Editor; file: TFile } | null;
-      liveEditorTarget(): { editor: Editor; file: TFile } | null;
+      liveEditorTarget(): { editor: Editor; file: TFile; view: MarkdownView } | null;
     };
     const file = Object.assign(new TFile(), { path: "Target.md" });
     const editor = {} as Editor;
@@ -233,7 +233,7 @@ describe("Node Contents render extension lifecycle", () => {
     subject.app.vault.getAbstractFileByPath = () => file;
     subject.app.workspace.iterateAllLeaves = (callback) => { if (live) callback({ view: markdown }); };
 
-    expect(subject.liveEditorTarget()).toEqual({ editor, file });
+    expect(subject.liveEditorTarget()).toEqual({ editor, file, view: markdown });
     live = false;
     expect(subject.liveEditorTarget()).toBeNull();
   });
