@@ -44,6 +44,7 @@ import { formatError, setLanguage, t } from "../ui/i18n";
 import { RuntimeStyles } from "../ui/runtime-styles";
 import { onLayoutReadyOnce } from "./layout-ready";
 import { DocumentEventRegistry } from "./document-event-registry";
+import { findSourceEditorView } from "../adapters/source-editor";
 import { claimPeriodicLink, interceptLinkNavigation, type OpenLinkArgs } from "./link-navigation";
 import { folderNodesMetadataFingerprint, moveFolderNodesReferences, registerFolderNodesMetadataEvents } from "./metadata-refresh";
 import { FolderNodesSettingTab } from "./settings-tab";
@@ -122,7 +123,7 @@ export default class FolderNodesPlugin extends Plugin {
       new Notice(t("nodeGraphRulesRemoved", { count: loaded.discardedNodeGraphRuleCount }), 8000);
     }
     this.showHiddenNodesThisSession = false;
-    this.service = new NodeService(this.app, () => this.settings, () => this.showHiddenNodesThisSession);
+    this.service = new NodeService(this.app, () => this.settings, () => this.showHiddenNodesThisSession, () => this.automaticWritesAllowed());
     this.visuals = new VisualService(this.app, this.service, () => this.settings.iconInheritance);
     this.explorer = new ExplorerAdapter(
       this.app,
@@ -235,6 +236,7 @@ export default class FolderNodesPlugin extends Plugin {
     const { compatibility } = loadSettingsData(await this.loadData());
     if (compatibility.status === "incompatible") {
       this.settingsCompatibility = compatibility;
+      this.syncLinkNavigation();
       this.settingsTab?.refreshPersistenceStatus();
     }
     if (this.settingsCompatibility.status === "incompatible") {
@@ -579,9 +581,10 @@ export default class FolderNodesPlugin extends Plugin {
         this.refreshVisuals(entry.path);
         return;
       }
-      if (this.reconciliationReady) void this.service.reconcileRenamed(entry, oldPath)
+      if (this.reconciliationReady && this.automaticWritesAllowed()) void this.service.reconcileRenamed(entry, oldPath)
         .then(() => this.refreshVisuals())
         .catch((error) => this.reportReconcileError(error));
+      else if (this.reconciliationReady) this.refreshVisuals();
     }));
     this.registerEvent(this.app.workspace.on("file-menu", (menu, entry, source) => {
       if (source !== CONTENTS_MENU_SOURCE) this.addContextMenu(menu, entry);
@@ -691,8 +694,12 @@ export default class FolderNodesPlugin extends Plugin {
     );
   }
 
+  private automaticWritesAllowed(): boolean {
+    return !this.unloaded && this.settingsCompatibility.status === "compatible";
+  }
+
   private syncLinkNavigation(): void {
-    if (!this.settings.createNodesFromLinks || !this.reconciliationReady) {
+    if (!this.settings.createNodesFromLinks || !this.reconciliationReady || !this.automaticWritesAllowed()) {
       this.removeLinkNavigation?.();
       this.removeLinkNavigation = null;
     } else {
@@ -723,7 +730,7 @@ export default class FolderNodesPlugin extends Plugin {
   }
 
   private openMissingLink(args: OpenLinkArgs, visibleText?: string, clickedView?: MarkdownView): Promise<void> | null {
-    if (!this.settings.createNodesFromLinks || this.unloaded) return null;
+    if (!this.settings.createNodesFromLinks || !this.automaticWritesAllowed()) return null;
     const [rawLinkText, sourcePath, pane, viewState] = args;
     const source = this.app.vault.getFileByPath(sourcePath);
     if (source?.extension.toLowerCase() !== "md" || source.path !== sourcePath) return null;
@@ -1176,9 +1183,7 @@ export default class FolderNodesPlugin extends Plugin {
     const parentPath = normalizeVaultPath(folder.path);
     const alias = this.settings.addSelectionAlias ? selection.trim() : null;
     const label = selection.trim().replace(/\s+/gu, " ");
-    const findSourceView = (): MarkdownView | undefined => this.app.workspace.getLeavesOfType("markdown")
-      .map((leaf) => leaf.view)
-      .find((view): view is MarkdownView => view instanceof MarkdownView && view.file === file && view.editor === editor);
+    const findSourceView = (): MarkdownView | null => findSourceEditorView(this.app, file, sourcePath, editor);
     const create = async (nodeName = name): Promise<void> => {
       const assertSelectionCurrent = (): MarkdownView => {
         if (this.unloaded) throw new FolderNodesError("selection_editor_changed");
@@ -1190,7 +1195,7 @@ export default class FolderNodesPlugin extends Plugin {
         const currentSource = editor.getValue();
         if (currentSource !== originalSource && classifySelectionTableContext(currentFrom, currentTo, currentSource) !== tableContext) throw new FolderNodesError("selection_table_changed", {}, "Table structure changed after preview");
         const view = findSourceView();
-        if (view === undefined) throw new FolderNodesError("selection_editor_changed", {}, "Source editor changed after preview");
+        if (view === null) throw new FolderNodesError("selection_editor_changed", {}, "Source editor changed after preview");
         if (tableSelection !== null && (currentSource !== tableSelection.source || view.getViewData() !== tableSelection.source)) {
           throw new FolderNodesError("selection_source_changed", {}, "Table source changed after preview");
         }
@@ -1203,8 +1208,7 @@ export default class FolderNodesPlugin extends Plugin {
       try {
         const link = prepareSelectionLink(this.app.fileManager.generateMarkdownLink(note, sourcePath, undefined, label), label, tableContext);
         if (assertSelectionCurrent() !== sourceView) throw new FolderNodesError("selection_editor_changed");
-        const viewStillBound = (): boolean => !this.unloaded && findSourceView() === sourceView && file.path === sourcePath
-          && this.app.vault.getAbstractFileByPath(sourcePath) === file;
+        const viewStillBound = (): boolean => !this.unloaded && findSourceView() === sourceView;
         if (tableSelection === null) {
           const source = editor.getValue();
           const start = editor.posToOffset(from);

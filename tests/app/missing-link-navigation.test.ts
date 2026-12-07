@@ -66,6 +66,16 @@ function fixture(periodic?: (request: Request) => void) {
 }
 
 describe("opening missing links", () => {
+  it("keeps link navigation native while Folder Nodes settings are read-only", async () => {
+    const f = fixture();
+    Reflect.set(f.plugin, "settingsCompatibility", { status: "incompatible", reason: "future-schema", storedSchemaVersion: 4, currentSchemaVersion: 3 });
+    f.enable();
+    await f.follow("Topic", f.source.path);
+    expect(f.native).toHaveBeenCalledOnce();
+    expect(f.click("Topic")).toBe(false);
+    expect(f.fake.files.has("Notes/Topic")).toBe(false);
+  });
+
   it("leaves new and upgraded settings off, passes editing gestures through, then opens the requested node and anchor", async () => {
     const f = fixture();
     expect(normalizeSettings({ schemaVersion: 3 }).createNodesFromLinks).toBe(false);

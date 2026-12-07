@@ -95,6 +95,7 @@ export class NodeService {
     private readonly app: App,
     private readonly getSettings: () => FolderNodesSettings,
     private readonly getShowHiddenNodesThisSession: () => boolean = () => false,
+    private readonly automaticWritesAllowed: () => boolean = () => true,
   ) {
     this.merge = new NodeMerge(app, {
       assertActive: () => this.assertActive(),
@@ -785,6 +786,7 @@ export class NodeService {
 
   public reconcileRenamed(entry: TAbstractFile, oldPath: string): Promise<void> {
     return this.exclusive(async () => {
+      if (!this.automaticWritesAllowed()) return;
       const oldRoot = dirname(oldPath) === "" && isSameVaultName(basename(oldPath), this.rootNotePath());
       const oldCanonical = oldRoot || isCanonicalNodeNote(oldPath);
       const entryScope = entry instanceof TFolder ? entry.path : dirname(entry.path);
@@ -812,6 +814,7 @@ export class NodeService {
           const candidatePath = candidate.path;
           await this.assertAvailable(canonicalPath, candidate);
           this.assertActive();
+          if (!this.automaticWritesAllowed()) return;
           this.assertEntryIdentity(entry, folderPath, TFolder);
           this.assertEntryIdentity(candidate, candidatePath, TFile);
           if (candidate.parent !== entry) throw new Error(`Node Note source changed during operation: ${candidatePath}`);
@@ -819,7 +822,7 @@ export class NodeService {
           await this.app.fileManager.renameFile(candidate, canonicalPath);
         }
         const canonical = this.getCanonicalFile(entry.path);
-        if (parentChanged && canonical !== null) {
+        if (parentChanged && canonical !== null && this.automaticWritesAllowed()) {
           const undos: Undo[] = [];
           try {
             await this.appendRankIfManual(dirname(entry.path), canonical, undos);
@@ -981,6 +984,7 @@ export class NodeService {
     try {
       for (const [index, part] of parts.entries()) {
         this.assertActive();
+        if (!this.automaticWritesAllowed()) throw new Error("Automatic node creation is unavailable while settings are read-only");
         const folderPath = childVaultPath(parentPath, part);
         if (this.isIgnoredPath(folderPath)) throw new FolderNodesError("folder_unmanaged", { path: folderPath }, `Folder is unmanaged: ${folderPath}`);
         const existing = this.app.vault.getAbstractFileByPath(folderPath);
@@ -993,7 +997,7 @@ export class NodeService {
         } else {
           const name = sanitizeNewNodeName(part);
           if (name !== part.normalize("NFC")) throw new Error(`Node creation failed structural validation: ${normalized}`);
-          result = await this.createNodeStepUnlocked(parentPath, name, isTarget ? options : {}, undos);
+          result = await this.createNodeStepUnlocked(parentPath, name, isTarget ? options : {}, undos, this.automaticWritesAllowed);
           parentPath = dirname(result.path);
         }
       }
@@ -1007,6 +1011,7 @@ export class NodeService {
     rawName: string,
     options: { alias?: string; body?: string },
     undos: Undo[],
+    stillAllowed?: () => boolean,
   ): Promise<TFile> {
     const normalizedParent = normalizeVaultPath(parentPath);
     if (this.isIgnoredPath(normalizedParent)) throw new FolderNodesError("folder_unmanaged", { path: normalizedParent }, `Folder is unmanaged: ${normalizedParent}`);
@@ -1018,6 +1023,7 @@ export class NodeService {
     await this.assertAvailable(folderPath);
     await this.assertAvailable(notePath);
     this.assertActive();
+    if (stillAllowed?.() === false) throw new Error("Automatic node creation is unavailable while settings are read-only");
     this.expectEvent("create", folderPath);
     const createdFolder = await this.app.vault.createFolder(folderPath);
     undos.push(() => this.trashCreatedFolder(createdFolder, folderPath));
@@ -1104,6 +1110,7 @@ export class NodeService {
     const nextPath = childVaultPath(parentPath, name);
     await this.assertAvailable(nextPath);
     this.assertActive();
+    if (!this.automaticWritesAllowed()) return;
     this.assertEntryIdentity(folder, sourcePath, TFolder);
     this.assertEntryIdentity(renamedNote, renamedNotePath, TFile);
     if (renamedNote.parent !== folder) throw new Error(`Node Note source changed during operation: ${renamedNotePath}`);

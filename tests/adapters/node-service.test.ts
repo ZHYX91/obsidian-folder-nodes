@@ -36,6 +36,20 @@ function markdownEditorLeaf(file: ReturnType<FakeObsidian["requireFile"]>, initi
 }
 
 describe("NodeService structural safety", () => {
+  it("leaves the original note alone after a native folder rename when automatic writes are blocked", async () => {
+    const fake = new FakeObsidian();
+    const folder = fake.addFolder("Projects");
+    const note = fake.addFile("Projects/Projects.md", "Original content");
+    const nodes = new NodeService(fake.app, () => DEFAULT_SETTINGS, () => false, () => false);
+    await fake.app.fileManager.renameFile(folder, "Research");
+    await nodes.reconcileRenamed(folder, "Projects");
+    expect(fake.requireFile("Research/Projects.md")).toBe(note);
+    expect(fake.contents.get(note.path)).toBe("Original content");
+    expect(fake.files.has("Research/Research.md")).toBe(false);
+    await expect(nodes.createNodePath("Missing/Link")).rejects.toThrow("settings are read-only");
+    expect(fake.files.has("Missing")).toBe(false);
+  });
+
   it("scans unrelated split notes with matching buffers and migrates a separate canonical note", async () => {
     const fake = new FakeObsidian();
     fake.addFolder("A");

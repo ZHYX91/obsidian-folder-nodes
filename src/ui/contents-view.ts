@@ -26,6 +26,7 @@ import { PlacementSession } from "../core/placement-session";
 import { placementFeedback } from "../presentation/placement-feedback";
 import { renderContentsStatus } from "./contents-status";
 import { writeClipboardText } from "../shared/workspace-documents";
+import { findSourceEditorView } from "../adapters/source-editor";
 
 const IMAGE_EXTENSIONS = new Set(["avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "svg", "webp"]);
 const VIDEO_EXTENSIONS = new Set(["m4v", "mkv", "mov", "mp4", "webm"]);
@@ -696,10 +697,9 @@ export class FolderNodeContentsView extends ItemView {
     const text = this.contentLinkText([...this.selectedContent.entries()].map(([path, kind]) => ({ path, kind })), allAsLinks, target.file.path);
     if (text === "") return;
     const sourcePath = target.file.path;
-    const targetIsCurrent = (): boolean => {
-      const current = this.liveEditorTarget();
-      return current?.editor === target.editor && current.file === target.file && target.file.path === sourcePath;
-    };
+    const targetIsCurrent = (): boolean => this.lastEditor?.editor === target.editor
+      && this.lastEditor.file === target.file
+      && findSourceEditorView(this.app, target.file, sourcePath, target.editor) === target.view;
     let confirmed = false;
     try {
       const source = target.editor.getValue();
@@ -757,15 +757,11 @@ export class FolderNodeContentsView extends ItemView {
     });
   }
 
-  private liveEditorTarget(): { editor: Editor; file: TFile } | null {
+  private liveEditorTarget(): { editor: Editor; file: TFile; view: MarkdownView } | null {
     const target = this.lastEditor;
-    if (target === null || this.app.vault.getAbstractFileByPath(target.file.path) !== target.file) return null;
-    let live = false;
-    this.app.workspace.iterateAllLeaves((leaf) => {
-      if (leaf.view instanceof MarkdownView && leaf.view.file === target.file && leaf.view.editor === target.editor
-        && leaf.view.getMode() === "source") live = true;
-    });
-    return live ? target : null;
+    if (target === null) return null;
+    const view = findSourceEditorView(this.app, target.file, target.file.path, target.editor);
+    return view === null ? null : { ...target, view };
   }
 
   private captureActiveEditor(): void {

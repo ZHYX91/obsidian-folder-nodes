@@ -65,11 +65,13 @@ function fixture({ confirm = true, table = false, label = "Selected text" } = {}
     }),
   };
   const save = vi.fn(async () => undefined);
-  const view = Object.assign(new MarkdownView({} as WorkspaceLeaf), { file, editor, getViewData: getValue, save });
+  let mode: "source" | "preview" = "source";
+  const view = Object.assign(new MarkdownView({} as WorkspaceLeaf), { file, editor, getMode: () => mode, getViewData: getValue, save });
   let leaves = [{ view }] as unknown as WorkspaceLeaf[];
   const events = new Map<string, (...args: unknown[]) => void>();
   Object.assign(fake.app.workspace, {
     getLeavesOfType: (type: string) => type === "markdown" ? leaves : [],
+    iterateAllLeaves: (visit: (leaf: WorkspaceLeaf) => void) => { leaves.forEach(visit); },
     getActiveFile: () => file,
     on: (event: string, callback: (...args: unknown[]) => void) => { events.set(event, callback); return {}; },
   });
@@ -108,6 +110,7 @@ function fixture({ confirm = true, table = false, label = "Selected text" } = {}
     selectRange: (start: EditorPosition, end: EditorPosition) => { from = start; to = end; },
     moveRange: () => { from = { line: 0, ch: from.ch + 1 }; to = { line: 0, ch: to.ch + 1 }; },
     closeEditor: () => { leaves = []; },
+    enterReading: () => { mode = "preview"; },
   };
 }
 
@@ -124,6 +127,36 @@ function nativeTableFixture() {
 
 describe("selection creation through the plugin", () => {
   beforeEach(() => { host.modals.length = 0; notices.length = 0; document.body.replaceChildren(); setLanguage("en"); });
+
+  it("refuses a retained Reading editor before creating the node", async () => {
+    const f = fixture();
+    const create = vi.spyOn(f.plugin.service, "createNode");
+    f.trigger();
+    f.enterReading();
+    f.submit();
+    await vi.waitFor(() => expect(notices.at(-1)).toContain("source editor changed"));
+    expect(create).not.toHaveBeenCalled();
+    expect(f.editor.replaceRange).not.toHaveBeenCalled();
+    expect(f.editor.getValue()).toBe("Selected text");
+  });
+
+  it("rolls back the new node when its table source enters Reading during creation", async () => {
+    const f = fixture({ table: true, label: "Alpha" });
+    const original = f.editor.getValue();
+    const create = f.plugin.service.createNode.bind(f.plugin.service);
+    vi.spyOn(f.plugin.service, "createNode").mockImplementationOnce(async (...args) => {
+      const note = await create(...args);
+      f.enterReading();
+      return note;
+    });
+    f.trigger();
+    f.submit();
+    await vi.waitFor(() => expect(notices.at(-1)).toContain("source editor changed"));
+    expect(f.editor.transaction).not.toHaveBeenCalled();
+    expect(f.view.save).not.toHaveBeenCalled();
+    expect(f.editor.getValue()).toBe(original);
+    expect(f.fake.files.has("Parent/Alpha")).toBe(false);
+  });
 
   for (const entry of ["command", "editor-menu"] as const) {
     it.each([true, false])(`${entry} shares creation with confirmation %s`, async (confirm) => {
