@@ -600,6 +600,29 @@
         "The actual recognized note is renamed, and cancelling does not mutate it.",
         "Rule removal and localized settings remain usable."
       ]
+    },
+    {
+      "id": "source-editor-write-safety",
+      "title": "Refuse Reading view writes and preserve the original notes",
+      "surfaces": [
+        "desktop",
+        "android-emulator"
+      ],
+      "requiredCapabilities": {
+        "desktop": [],
+        "android-emulator": []
+      },
+      "steps": [
+        "Open WriteSafety/Plain session.md in editing view. Leave Folder Nodes selection confirmation enabled. From the command palette run the acceptance provider command Preview RefusedPlain then switch to Reading view. Wait for the notice confirming Reading and the open Folder Nodes modal. Press Create. Observe the editor-changed refusal and close the modal if needed.",
+        "Open WriteSafety/Table session.md in editing view and repeat with Preview RefusedTable then switch to Reading view. Verify the refusal and that the table still shows left, RefusedTable, right. The archive check will verify both source files and both absent target folders after native close.",
+        "Open WriteSafety/Success session.md in editing view. Run Preview AcceptedContent in editing view and confirm. Verify the created WriteSafety/AcceptedContent/AcceptedContent.md contains the selected text and that the source now links to that node.",
+        "Open WriteSafety/Insert session.md in editing view. Open Node Contents for WriteSafety and enter selection mode. Select Receipt.txt, use Insert as links, and verify the resulting link in the source editor. Return to the source editor and undo once. Verify the original text is restored and save if needed. Keep this as the last scenario in the session."
+      ],
+      "expected": [
+        "The real modal refuses both Reading-view submissions. The original Markdown and table remain intact. None of the refused paths exist in the final Vault.",
+        "The valid editing session creates the complete node and replaces only the selected text with its link.",
+        "Contents inserts the selected file link into the editing note, and one undo restores the original source. The native archive confirms the protected source fixtures independently of UI observations."
+      ]
     }
   ]
 }

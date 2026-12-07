@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+## 0.14.3 - 2026-12-07
+
 - Keep selected Album and Files entries when the target note switches to Reading view. Insert links only into a live editing view, and enable insertion again when editing resumes.
+
+- Refuse selection-based writes after the note switches to Reading view, and keep the original note intact.
+- Pause automatic rename and missing-link creation when the settings version cannot be read.
+
+[Compare 0.14.2 and 0.14.3](https://github.com/ZHYX91/obsidian-folder-nodes/compare/0.14.2...0.14.3)
 
 ## 0.14.2 - 2026-12-05
 

@@ -1,4 +1,4 @@
-const { Notice, Plugin, TFile } = require("obsidian");
+const { MarkdownView, Notice, Plugin, TFile } = require("obsidian");
 
 const THUMBNAIL_ROOT = "Thumbnail Refresh Fixture";
 const THUMBNAIL_NOTE = `${THUMBNAIL_ROOT}/${THUMBNAIL_ROOT}.md`;
@@ -15,6 +15,15 @@ async function thumbnailDigest(bytes) {
 
 module.exports = class FolderNodesAcceptanceProvider extends Plugin {
   onload() {
+    for (const [file, marker, reading] of [
+      ["Plain session.md", "RefusedPlain", true],
+      ["Table session.md", "RefusedTable", true],
+      ["Success session.md", "AcceptedContent", false],
+    ]) this.addCommand({
+      id: `preview-${marker.toLowerCase()}`,
+      name: `Preview ${marker} ${reading ? "then switch to Reading view" : "in editing view"} (disposable Vault only)`,
+      callback: () => this.previewWriteFixture(file, marker, reading).catch((error) => new Notice(String(error))),
+    });
     this.addCommand({
       id: "prepare-thumbnail-refresh",
       name: "Prepare same-path thumbnail refresh fixture",
@@ -110,6 +119,32 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
       throw new Error("An active isolated Folder Nodes acceptance Vault is required");
     }
     return vault;
+  }
+
+  async previewWriteFixture(file, marker, reading) {
+    await this.assertThumbnailVault();
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (view?.file?.path !== `WriteSafety/${file}` || view.getMode() !== "source") {
+      throw new Error(`Open WriteSafety/${file} in editing view first`);
+    }
+    const editor = view.editor;
+    const source = editor.getValue();
+    const start = source.indexOf(marker);
+    if (start < 0 || source.indexOf(marker, start + marker.length) >= 0) throw new Error("Expected one acceptance marker");
+    editor.setSelection(editor.offsetToPos(start), editor.offsetToPos(start + marker.length));
+    if (editor.getSelection() !== marker || !this.app.commands.executeCommandById("folder-nodes:create-from-selection")) {
+      throw new Error("Folder Nodes did not open its selection preview");
+    }
+    const document = view.containerEl.ownerDocument;
+    if (document.querySelector(".modal .folder-nodes-preview-grid") === null) throw new Error("The selection preview is missing");
+    if (reading) {
+      const state = view.leaf.getViewState();
+      await view.leaf.setViewState({ ...state, state: { ...state.state, mode: "preview" } });
+      if (view.leaf.view.getMode() !== "preview" || document.querySelector(".modal .folder-nodes-preview-grid") === null) {
+        throw new Error("The selection preview was not available in Reading view");
+      }
+    }
+    new Notice(`${marker} is ready to confirm in ${reading ? "Reading" : "editing"} view.`, 8000);
   }
 
   async prepareThumbnailRefresh() {
