@@ -42,7 +42,7 @@ async function fixture() {
   await view.onOpen();
   view.setFolder(folder.path);
   const owner = document.implementation.createHTMLDocument("Contents window");
-  const writeText = vi.fn(async (_text: string) => undefined);
+  const writeText = vi.fn(async (_text: string): Promise<void> => {});
   const ownerWindow = { closed: false, navigator: { clipboard: { writeText } } };
   Object.defineProperty(owner, "defaultView", { value: ownerWindow });
   owner.body.append(view.containerEl);
@@ -65,6 +65,58 @@ describe("Contents clipboard window ownership", () => {
       expect(f.mainWrite).not.toHaveBeenCalled();
       expect(f.reportError).not.toHaveBeenCalled();
       await vi.waitFor(() => expect(Notice.messages.at(-1)).toBe(t(route === "album" ? "albumImageLinksCopied" : "selectedLinksCopied", { count: 1 })));
+    } finally { await f.view.onClose(); }
+  });
+
+  it.each(["clear", "finish", "close"] as const)("reports the copied selection after %s while the clipboard write is pending", async (ending) => {
+    const f = await fixture();
+    let complete!: () => void;
+    f.writeText.mockImplementationOnce(() => new Promise<void>((resolve) => { complete = resolve; }));
+    try {
+      f.view.contentEl.querySelector<HTMLButtonElement>("[data-folder-nodes-focus-key='header:selection']")!.click();
+      f.view.contentEl.querySelector<HTMLButtonElement>(".folder-nodes-album-card")!.click();
+      f.view.contentEl.querySelector<HTMLButtonElement>("[data-folder-nodes-focus-key='selection:copy']")!.click();
+      await vi.waitFor(() => expect(f.writeText).toHaveBeenCalledOnce());
+      expect(f.writeText.mock.calls[0]![0]).toBe("![[A/image.png]]");
+      if (ending === "close") await f.view.onClose();
+      else f.view.contentEl.querySelector<HTMLButtonElement>(`[data-folder-nodes-focus-key='selection:${ending}']`)!.click();
+      if (ending === "clear") expect(f.view.contentEl.querySelector<HTMLButtonElement>("[data-folder-nodes-focus-key='selection:copy']")!.disabled).toBe(true);
+      complete();
+      await vi.waitFor(() => expect(Notice.messages.at(-1)).toBe(t("selectedLinksCopied", { count: 1 })));
+      expect(f.writeText).toHaveBeenCalledOnce();
+    } finally { await f.view.onClose(); }
+  });
+
+  it("reports a rejected pending copy without turning a later selection change into success", async () => {
+    const f = await fixture();
+    let reject!: (error: Error) => void;
+    f.writeText.mockImplementationOnce(() => new Promise<void>((_resolve, fail) => { reject = fail; }));
+    try {
+      f.view.contentEl.querySelector<HTMLButtonElement>("[data-folder-nodes-focus-key='header:selection']")!.click();
+      f.view.contentEl.querySelector<HTMLButtonElement>(".folder-nodes-album-card")!.click();
+      f.view.contentEl.querySelector<HTMLButtonElement>("[data-folder-nodes-focus-key='selection:copy']")!.click();
+      await vi.waitFor(() => expect(f.writeText).toHaveBeenCalledOnce());
+      f.view.contentEl.querySelector<HTMLButtonElement>("[data-folder-nodes-focus-key='selection:clear']")!.click();
+      const error = new Error("Clipboard permission denied");
+      reject(error);
+      await vi.waitFor(() => expect(f.reportError).toHaveBeenCalledWith(error));
+      expect(Notice.messages).toEqual([]);
+      expect(f.writeText).toHaveBeenCalledOnce();
+    } finally { await f.view.onClose(); }
+  });
+
+  it("counts the links actually copied when an entry disappeared before Contents refreshed", async () => {
+    const f = await fixture();
+    f.fake.addFile("A/second.png");
+    f.view.setFolder(f.folder.path);
+    try {
+      f.view.contentEl.querySelector<HTMLButtonElement>("[data-folder-nodes-focus-key='header:selection']")!.click();
+      for (const card of f.view.contentEl.querySelectorAll<HTMLButtonElement>(".folder-nodes-album-card")) card.click();
+      f.fake.remove("A/second.png");
+      f.view.contentEl.querySelector<HTMLButtonElement>("[data-folder-nodes-focus-key='selection:copy']")!.click();
+      await vi.waitFor(() => expect(f.writeText).toHaveBeenCalledOnce());
+      expect(f.writeText.mock.calls[0]![0]).toBe("![[A/image.png]]");
+      await vi.waitFor(() => expect(Notice.messages.at(-1)).toBe(t("selectedLinksCopied", { count: 1 })));
     } finally { await f.view.onClose(); }
   });
 

@@ -53,6 +53,7 @@
     "node": "24.19.0"
   },
   "devDependencies": {
+    "@codemirror/state": "6.7.6",
     "@eslint/js": "10.0.1",
     "@types/markdown-it": "14.1.2",
     "@types/node": "24.19.4",

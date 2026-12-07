@@ -41,4 +41,22 @@ await withBrowserFixture({
     assert.equal(state.copied, order.slice(0, 2).map((name) => `![[${name}]]`).join("\n"));
   }
   console.log("Chromium album Shift range and clipboard match Vault, Name and Created order.");
+  for (const action of ["insert", "links"]) {
+    await evaluate("window.albumFixture.prepare()");
+    await click("header:selection");
+    await click("media:image2.png");
+    await evaluate("window.albumFixture.editorMode('preview')");
+    await click(`selection:${action}`);
+    const refused = await evaluate("window.albumFixture.state()");
+    assert.equal(refused.inserted, "");
+    assert.deepEqual(refused.selected, ["image2.png"]);
+    assert.equal(refused.notices.length, 1);
+    await evaluate("window.albumFixture.editorMode('preview', true)");
+    assert.equal(await evaluate(`document.querySelector('[data-folder-nodes-focus-key="selection:${action}"]').disabled`), true);
+    await evaluate("window.albumFixture.editorMode('source', true)");
+    await click(`selection:${action}`);
+    assert.equal((await evaluate("window.albumFixture.state()")).inserted,
+      `${action === "insert" ? "!" : ""}[[image2.png]]`);
+  }
+  console.log("Chromium Contents insert and insert-as-links refuse Reading targets, preserve selection and retry in editing mode.");
 });

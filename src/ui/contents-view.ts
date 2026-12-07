@@ -616,7 +616,7 @@ export class FolderNodeContentsView extends ItemView {
     const toolbar = container.createDiv({ cls: "folder-nodes-selection-toolbar", attr: { role: "toolbar", "aria-label": t("selectContent") } });
     const summary = toolbar.createDiv({ cls: "folder-nodes-selection-summary" });
     summary.createSpan({ cls: "folder-nodes-selection-count", text: t("selectedCount", { count: this.selectedContent.size }) });
-    const target = this.lastEditor?.file ?? null;
+    const target = this.liveEditorTarget()?.file ?? null;
     summary.createSpan({
       cls: `folder-nodes-selection-target${target === null ? " is-missing" : ""}`,
       text: target === null ? t("noActiveEditor") : t("targetNoteValue", { name: target.basename }),
@@ -695,16 +695,45 @@ export class FolderNodeContentsView extends ItemView {
     }
     const text = this.contentLinkText([...this.selectedContent.entries()].map(([path, kind]) => ({ path, kind })), allAsLinks, target.file.path);
     if (text === "") return;
-    target.editor.replaceSelection(text);
+    const sourcePath = target.file.path;
+    const targetIsCurrent = (): boolean => {
+      const current = this.liveEditorTarget();
+      return current?.editor === target.editor && current.file === target.file && target.file.path === sourcePath;
+    };
+    let confirmed = false;
+    try {
+      const source = target.editor.getValue();
+      const ranges = target.editor.listSelections().map(({ anchor, head }) => {
+        const start = target.editor.posToOffset(anchor);
+        const end = target.editor.posToOffset(head);
+        return { from: Math.min(start, end), to: Math.max(start, end) };
+      }).sort((a, b) => b.from - a.from);
+      let expected = source;
+      for (const range of ranges) expected = expected.slice(0, range.from) + text + expected.slice(range.to);
+      if (ranges.length > 0 && targetIsCurrent() && target.editor.getValue() === source) {
+        // replaceSelection keeps the host's multiple-cursor behavior. A filter may
+        // reject or rewrite it; never clear the content selection on dispatch alone.
+        target.editor.replaceSelection(text);
+        confirmed = targetIsCurrent() && target.editor.getValue() === expected;
+      }
+    } catch {
+      // The host may throw before or after applying an edit. Keep its actual result
+      // and the user's content selection; a compensating write could overwrite it.
+    }
+    if (!confirmed) {
+      new Notice(t("contentInsertUnconfirmed"));
+      return;
+    }
     this.finishSelection();
   }
 
   private async copySelectedLinks(): Promise<void> {
-    const text = this.contentLinkText([...this.selectedContent.entries()].map(([path, kind]) => ({ path, kind })), false);
+    const items = this.contentLinkItems([...this.selectedContent.entries()].map(([path, kind]) => ({ path, kind })));
+    const text = formatContentLinks(items);
     if (text === "") return;
     try {
       await writeClipboardText(this.containerEl.ownerDocument, text);
-      new Notice(t("selectedLinksCopied", { count: this.selectedContent.size }));
+      new Notice(t("selectedLinksCopied", { count: items.length }));
     } catch (error) {
       this.actions.reportError(error);
     }
@@ -715,11 +744,17 @@ export class FolderNodeContentsView extends ItemView {
     allAsLinks: boolean,
     sourcePath = this.lastEditor?.file.path ?? this.service.notePathForFolder(this.folderPath),
   ): string {
-    const items: ContentLinkItem[] = entries.flatMap(({ path, kind }) => {
+    return formatContentLinks(this.contentLinkItems(entries, sourcePath), allAsLinks);
+  }
+
+  private contentLinkItems(
+    entries: readonly { path: string; kind: "file" | "media" }[],
+    sourcePath = this.lastEditor?.file.path ?? this.service.notePathForFolder(this.folderPath),
+  ): ContentLinkItem[] {
+    return entries.flatMap(({ path, kind }) => {
       const file = this.app.vault.getAbstractFileByPath(path);
       return file instanceof TFile ? [{ kind, link: this.app.fileManager.generateMarkdownLink(file, sourcePath) }] : [];
     });
-    return formatContentLinks(items, allAsLinks);
   }
 
   private liveEditorTarget(): { editor: Editor; file: TFile } | null {
@@ -727,7 +762,8 @@ export class FolderNodeContentsView extends ItemView {
     if (target === null || this.app.vault.getAbstractFileByPath(target.file.path) !== target.file) return null;
     let live = false;
     this.app.workspace.iterateAllLeaves((leaf) => {
-      if (leaf.view instanceof MarkdownView && leaf.view.file === target.file && leaf.view.editor === target.editor) live = true;
+      if (leaf.view instanceof MarkdownView && leaf.view.file === target.file && leaf.view.editor === target.editor
+        && leaf.view.getMode() === "source") live = true;
     });
     return live ? target : null;
   }
