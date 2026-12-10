@@ -111,9 +111,9 @@ function fixture({ confirm = true, table = false, label = "Selected text", paren
     moveRange: () => { from = { line: 0, ch: from.ch + 1 }; to = { line: 0, ch: to.ch + 1 }; },
     closeEditor: () => { leaves = []; },
     enterReading: () => { mode = "preview"; },
-    openSecondTab: (getValue: () => string) => {
+    openSecondTab: (getValue: () => string, tabFile = file) => {
       const peerEditor = { getValue, replaceRange: vi.fn() };
-      const view = Object.assign(new MarkdownView({} as WorkspaceLeaf), { file, editor: peerEditor, getMode: () => "source", requestSave: vi.fn() });
+      const view = Object.assign(new MarkdownView({} as WorkspaceLeaf), { file: tabFile, editor: peerEditor, getMode: () => "source", requestSave: vi.fn() });
       leaves.push({ view } as unknown as WorkspaceLeaf);
       return peerEditor;
     },
@@ -145,6 +145,25 @@ describe("selection creation through the plugin", () => {
     expect(f.editor.getValue()).toBe("[[Selected text|Selected text]]");
     expect(peer.replaceRange).not.toHaveBeenCalled();
     expect(notices).toHaveLength(0);
+  });
+
+  it.each(["saved", "unsaved"])("preserves the original selection if the created note has a %s edit before link writeback", async (kind) => {
+    const f = fixture({ confirm: false });
+    const create = f.plugin.service.createNode.bind(f.plugin.service);
+    vi.spyOn(f.plugin.service, "createNode").mockImplementationOnce(async (...args) => {
+      const note = await create(...args);
+      if (kind === "saved") await f.fake.app.vault.modify(note, "external edit");
+      else f.openSecondTab(() => "external edit", note);
+      return note;
+    });
+    f.trigger();
+
+    const path = "Parent/Selected text/Selected text.md";
+    await vi.waitFor(() => expect(notices.at(-1)).toContain(path));
+    expect(f.editor.getValue()).toBe("Selected text");
+    expect(f.editor.replaceRange).not.toHaveBeenCalled();
+    expect(f.fake.contents.get(path)).toContain(kind === "saved" ? "external edit" : "Selected text");
+    expect(f.fake.trashed).toEqual([]);
   });
 
   it("refuses a retained Reading editor before creating the node", async () => {

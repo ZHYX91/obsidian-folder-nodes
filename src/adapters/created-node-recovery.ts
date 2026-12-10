@@ -15,6 +15,7 @@ interface RecoveryPorts {
   currentEntry(path: string): unknown;
   trashFile(file: TFile, path: string, content: string, assertOwned: () => void): Promise<void>;
   trashFolder(folder: TFolder, path: string): Promise<void>;
+  withVerifiedContent(file: TFile, path: string, content: string, write: () => Promise<void>): Promise<void>;
 }
 
 /** Creation receipts own only exact changes, never later user edits or replacement objects. */
@@ -27,18 +28,22 @@ export class CreatedNodeRecovery {
     this.receipts.set(note, receipt);
   }
 
+  public async withVerifiedContent(note: TFile, write: () => Promise<void>): Promise<void> {
+    const receipt = this.receipts.get(note);
+    if (receipt === undefined) throw new FolderNodesError("source_node_changed");
+    const { notePath, content } = receipt;
+    this.assertOwned(note, receipt);
+    await this.ports.withVerifiedContent(note, notePath, content, () => {
+      this.assertOwned(note, receipt);
+      return write();
+    });
+  }
+
   public async rollback(note: TFile): Promise<void> {
     const receipt = this.receipts.get(note);
     if (receipt === undefined) throw new Error("Cannot safely roll back a node without its creation receipt");
     const { folder, folderPath, notePath, content } = receipt;
-    const assertOwned = (): void => {
-      this.ports.assertFolder(folder, folderPath);
-      this.ports.assertFile(note, notePath);
-      if (note.parent !== folder || this.ports.canonicalFile(folderPath) !== note
-        || folder.children.length !== 1 || folder.children[0] !== note) {
-        throw new Error(`Cannot safely roll back changed created folder: ${folderPath}`);
-      }
-    };
+    const assertOwned = (): void => { this.assertOwned(note, receipt); };
     try {
       assertOwned();
       await this.ports.trashFile(note, notePath, content, assertOwned);
@@ -52,6 +57,15 @@ export class CreatedNodeRecovery {
       const reason = cause instanceof Error ? cause.message : String(cause);
       throw new FolderNodesError("created_node_retained", { paths: paths.join(", ") },
         `Created artifacts retained at ${paths.join(", ")}: ${reason}`, { cause });
+    }
+  }
+
+  private assertOwned(note: TFile, { folder, folderPath, notePath }: CreatedNodeReceipt): void {
+    this.ports.assertFolder(folder, folderPath);
+    this.ports.assertFile(note, notePath);
+    if (note.parent !== folder || this.ports.canonicalFile(folderPath) !== note
+      || folder.children.length !== 1 || folder.children[0] !== note) {
+      throw new Error(`Cannot use changed created folder: ${folderPath}`);
     }
   }
 }

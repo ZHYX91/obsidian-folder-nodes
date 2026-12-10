@@ -82,53 +82,54 @@ export function prepareSelectionCreation(
     const note = await service.createNode(parentPath, nodeName, options);
     let linkDispatched = false;
     try {
-      if (app.vault.getAbstractFileByPath(note.path) !== note) throw new FolderNodesError("source_node_changed");
-      const link = prepareSelectionLink(app.fileManager.generateMarkdownLink(note, sourcePath, undefined, label), label, tableContext);
-      if (assertSelectionCurrent() !== sourceView) throw new FolderNodesError("selection_editor_changed");
-      const viewStillBound = (): boolean => isActive() && findSourceView() === sourceView;
-      if (tableSelection === null) {
-        const source = editor.getValue();
-        const start = editor.posToOffset(from);
-        const end = editor.posToOffset(to);
-        if (source.slice(start, end) !== selection) throw new FolderNodesError("selection_changed");
-        const expected = source.slice(0, start) + link + source.slice(end);
-        // Change only the validated range, even when the editor has other selections.
-        linkDispatched = true;
-        editor.replaceRange(link, from, to);
-        if (!viewStillBound()) throw new FolderNodesError("selection_editor_changed");
-        if (editor.getValue() !== expected) throw new FolderNodesError("selection_link_not_applied");
-      } else {
-        const { source, from: start, to: end } = tableSelection;
-        const expected = source.slice(0, start) + link + source.slice(end);
-        const matchesExpected = (value: string): boolean => value === expected
-          || (value !== source && matchesTableLinkWriteback(expected, value, from.line));
-        // The active selection can belong to the native cell editor. Send a
-        // bounded change to the verified Markdown editor and read it back.
-        linkDispatched = true;
-        editor.transaction({ changes: [{ from, to, text: link }] }, "folder-nodes-selection-link");
-        // The embedded cell editor can update the source editor and saveable
-        // view at different times. An old readback does not reject the write.
-        const deadline = performance.now() + TABLE_LINK_READBACK_TIMEOUT_MS;
-        for (;;) {
+      await service.withUnchangedCreatedNode(note, async () => {
+        const link = prepareSelectionLink(app.fileManager.generateMarkdownLink(note, sourcePath, undefined, label), label, tableContext);
+        if (assertSelectionCurrent() !== sourceView) throw new FolderNodesError("selection_editor_changed");
+        const viewStillBound = (): boolean => isActive() && findSourceView() === sourceView;
+        if (tableSelection === null) {
+          const source = editor.getValue();
+          const start = editor.posToOffset(from);
+          const end = editor.posToOffset(to);
+          if (source.slice(start, end) !== selection) throw new FolderNodesError("selection_changed");
+          const expected = source.slice(0, start) + link + source.slice(end);
+          // Change only the validated range, even when the editor has other selections.
+          linkDispatched = true;
+          editor.replaceRange(link, from, to);
           if (!viewStillBound()) throw new FolderNodesError("selection_editor_changed");
-          const actual = editor.getValue();
-          const savable = sourceView.getViewData();
-          const editorMatches = matchesExpected(actual);
-          const viewMatches = savable === actual ? editorMatches : matchesExpected(savable);
-          if (editorMatches && viewMatches) break;
-          if ((!editorMatches && actual !== source) || (!viewMatches && savable !== source)) {
+          if (editor.getValue() !== expected) throw new FolderNodesError("selection_link_not_applied");
+        } else {
+          const { source, from: start, to: end } = tableSelection;
+          const expected = source.slice(0, start) + link + source.slice(end);
+          const matchesExpected = (value: string): boolean => value === expected
+            || (value !== source && matchesTableLinkWriteback(expected, value, from.line));
+          // The active selection can belong to the native cell editor. Send a
+          // bounded change to the verified Markdown editor and read it back.
+          linkDispatched = true;
+          editor.transaction({ changes: [{ from, to, text: link }] }, "folder-nodes-selection-link");
+          // The embedded cell editor can update the source editor and saveable
+          // view at different times. An old readback does not reject the write.
+          const deadline = performance.now() + TABLE_LINK_READBACK_TIMEOUT_MS;
+          for (;;) {
+            if (!viewStillBound()) throw new FolderNodesError("selection_editor_changed");
+            const actual = editor.getValue();
+            const savable = sourceView.getViewData();
+            const editorMatches = matchesExpected(actual);
+            const viewMatches = savable === actual ? editorMatches : matchesExpected(savable);
+            if (editorMatches && viewMatches) break;
+            if ((!editorMatches && actual !== source) || (!viewMatches && savable !== source)) {
+              throw new FolderNodesError("selection_source_changed");
+            }
+            const remaining = deadline - performance.now();
+            if (remaining <= 0) throw new FolderNodesError("selection_link_not_applied");
+            await new Promise<void>((resolve) => window.setTimeout(resolve, Math.min(remaining, TABLE_LINK_READBACK_INTERVAL_MS)));
+          }
+          await sourceView.save();
+          if (!viewStillBound()) throw new FolderNodesError("selection_editor_changed");
+          if (!matchesExpected(editor.getValue()) || !matchesExpected(sourceView.getViewData())) {
             throw new FolderNodesError("selection_source_changed");
           }
-          const remaining = deadline - performance.now();
-          if (remaining <= 0) throw new FolderNodesError("selection_link_not_applied");
-          await new Promise<void>((resolve) => window.setTimeout(resolve, Math.min(remaining, TABLE_LINK_READBACK_INTERVAL_MS)));
         }
-        await sourceView.save();
-        if (!viewStillBound()) throw new FolderNodesError("selection_editor_changed");
-        if (!matchesExpected(editor.getValue()) || !matchesExpected(sourceView.getViewData())) {
-          throw new FolderNodesError("selection_source_changed");
-        }
-      }
+      });
     } catch (error) {
       if (linkDispatched) {
         throw new FolderNodesError("created_node_retained", { paths: note.path }, "The source may still link to the new node", { cause: error });

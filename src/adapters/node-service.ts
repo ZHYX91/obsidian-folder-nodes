@@ -96,6 +96,12 @@ export class NodeService {
     currentEntry: (path) => this.app.vault.getAbstractFileByPath(path),
     trashFile: (file, path, content, assertOwned) => this.trashCreatedFile(file, path, content, assertOwned),
     trashFolder: (folder, path) => this.trashCreatedFolder(folder, path),
+    withVerifiedContent: (file, path, content, write) => this.withUnchangedCreatedFile(file, path, content, async () => {
+      for (const pane of this.findCreationOrderEditors(file, path)) {
+        if (pane.currentSource() !== content) throw new FolderNodesError("source_node_changed");
+      }
+      await write();
+    }),
   });
 
   public constructor(
@@ -318,6 +324,10 @@ export class NodeService {
 
   public rollbackCreatedNode(note: TFile): Promise<void> {
     return this.operations.run(() => this.createdNodes.rollback(note));
+  }
+
+  public withUnchangedCreatedNode(note: TFile, write: () => Promise<void>): Promise<void> {
+    return this.createdNodes.withVerifiedContent(note, write);
   }
 
   public createMissingNodeNote(folder: TFolder): Promise<TFile> {
@@ -1685,16 +1695,7 @@ export class NodeService {
   }
 
   private async trashCreatedFile(file: TFile, path: string, initialContent: string, assertOwned?: () => void): Promise<void> {
-    this.assertEntryIdentity(file, path, TFile);
-    let modified = false;
-    const modification = this.app.vault.on("modify", (entry) => {
-      if (entry === file) modified = true;
-    });
-    try {
-      if (await this.app.vault.read(file) !== initialContent || modified) {
-        throw new Error(`Cannot roll back concurrently modified created file: ${path}`);
-      }
-      this.assertEntryIdentity(file, path, TFile);
+    await this.withUnchangedCreatedFile(file, path, initialContent, async () => {
       // A pane may claim the creation while the disk read is pending.
       const claimed = this.app.workspace.getLeavesOfType("markdown").some((leaf) => {
         const view = leaf.view as typeof leaf.view & { file?: TFile | null };
@@ -1705,6 +1706,21 @@ export class NodeService {
       assertOwned?.();
       this.expectEvent("delete", path);
       await this.app.fileManager.trashFile(file);
+    });
+  }
+
+  private async withUnchangedCreatedFile(file: TFile, path: string, content: string, use: () => Promise<void>): Promise<void> {
+    this.assertEntryIdentity(file, path, TFile);
+    let modified = false;
+    const modification = this.app.vault.on("modify", (entry) => {
+      if (entry === file) modified = true;
+    });
+    try {
+      if (await this.app.vault.read(file) !== content || modified) {
+        throw new Error(`Cannot use concurrently modified created file: ${path}`);
+      }
+      this.assertEntryIdentity(file, path, TFile);
+      await use();
     } finally {
       this.app.vault.offref(modification);
     }
