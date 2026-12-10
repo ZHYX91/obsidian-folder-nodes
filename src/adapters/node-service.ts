@@ -328,7 +328,7 @@ export class NodeService {
   }
 
   public withUnchangedCreatedNode(note: TFile, write: () => Promise<void>): Promise<void> {
-    return this.createdNodes.withVerifiedContent(note, write);
+    return this.exclusive(() => this.createdNodes.withVerifiedContent(note, write));
   }
 
   public createMissingNodeNote(folder: TFolder): Promise<TFile> {

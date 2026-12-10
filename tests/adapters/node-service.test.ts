@@ -840,6 +840,30 @@ describe("NodeService structural safety", () => {
     expect(fake.files.has("A")).toBe(false);
   });
 
+  it("checks a created link target after earlier queued structural work has finished", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md");
+    const nodes = service(fake);
+    const note = await nodes.createNode("", "A");
+    const deleteStarted = deferred();
+    const finishDelete = deferred();
+    const trash = fake.app.fileManager.trashFile.bind(fake.app.fileManager);
+    fake.app.fileManager.trashFile = async (file) => {
+      deleteStarted.resolve();
+      await finishDelete.promise;
+      await trash(file);
+    };
+    const deleting = nodes.deleteNode(note.parent!);
+    await deleteStarted.promise;
+    const write = vi.fn(async () => undefined);
+    const attempted = expect(nodes.withUnchangedCreatedNode(note, write)).rejects.toThrow("identity changed");
+    await Promise.resolve();
+    finishDelete.resolve();
+    await deleting;
+    await attempted;
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("does not return a replacement note as a successful natural-order creation", async () => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md", "natural order");
