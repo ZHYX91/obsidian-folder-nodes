@@ -661,6 +661,30 @@ describe("Node Graph progressive view", () => {
     } finally { view.containerEl.remove(); }
   });
 
+  it.each([["DOM", 500, "-1"], ["Canvas", 1, "1"]] as const)(
+    "returns focus to search when the %s graph refresh removes the last matches",
+    async (_renderer, largeGraphThreshold, step) => {
+      const { view, snapshot } = await graphViewFixture(true, {
+        ...structuredClone(DEFAULT_NODE_GRAPH_SETTINGS), largeGraphThreshold,
+      });
+      document.body.append(view.containerEl);
+      try {
+        const input = searchInput(view);
+        const button = view.contentEl.querySelector<HTMLButtonElement>(`[data-node-graph-search-step='${step}']`)!;
+        input.value = "Work";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        button.focus();
+        expect(document.activeElement).toBe(button);
+        for (const path of snapshot.records.keys()) {
+          if (path === "Work" || path.startsWith("Work/")) snapshot.records.delete(path);
+        }
+        view.refresh();
+        await vi.waitFor(() => expect(button.disabled).toBe(true));
+        expect(document.activeElement).toBe(input);
+      } finally { view.containerEl.remove(); }
+    },
+  );
+
   it("restores the real Canvas camera after temporary search reveal", async () => {
     const settings = { ...structuredClone(DEFAULT_NODE_GRAPH_SETTINGS), largeGraphThreshold: 1 };
     const fixture = await graphViewFixture(true, settings);

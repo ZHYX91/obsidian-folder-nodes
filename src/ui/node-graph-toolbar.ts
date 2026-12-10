@@ -301,6 +301,9 @@ export function updateNodeGraphSearchResults(toolbar: HTMLElement, results: Node
   if (announcement !== null && announcement.textContent !== results.announcement) announcement.setText(results.announcement);
   const steps = toolbar.querySelector<HTMLElement>(".folder-nodes-node-graph-search-steps");
   if (steps === null) return;
+  if ((!results.canNavigate || results.status === "") && steps.contains(toolbar.ownerDocument.activeElement)) {
+    toolbar.querySelector<HTMLInputElement>(".folder-nodes-node-graph-search-field input")?.focus();
+  }
   steps.hidden = results.status === "";
   for (const button of steps.querySelectorAll<HTMLButtonElement>("button")) button.disabled = !results.canNavigate;
 }
