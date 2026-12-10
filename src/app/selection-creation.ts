@@ -79,7 +79,7 @@ export function prepareSelectionCreation(
     };
     const sourceView = assertSelectionCurrent();
     const options = alias === null ? { body: selection } : { alias, body: selection };
-    const note = await service.createNode(parentPath, nodeName, options);
+    const note = await service.createNode(parentPath, nodeName, options, folder);
     let linkDispatched = false;
     try {
       await service.withUnchangedCreatedNode(note, async () => {

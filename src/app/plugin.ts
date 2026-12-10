@@ -342,8 +342,9 @@ export default class FolderNodesPlugin extends Plugin {
 
   public promptCreateChild(parent = this.currentFolder()): void {
     const target = parent ?? this.app.vault.getRoot();
+    const targetPath = target.path;
     new PromptModal(this.app, t("createChild"), "", t("create"), async (name) => {
-      const note = await this.service.createNode(target.path, name);
+      const note = await this.service.createNode(targetPath, name, {}, target);
       await this.app.workspace.getLeaf(false).openFile(note);
       this.refreshVisuals();
     }).open();

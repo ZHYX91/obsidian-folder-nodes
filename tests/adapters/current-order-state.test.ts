@@ -209,6 +209,24 @@ describe("Current ordering state at queued operation entry", () => {
     expect(fake.trashed).toEqual([]);
   });
 
+  it("does not create in a replacement parent discovered during availability checks", async () => {
+    const fake = new FakeObsidian();
+    const parent = node(fake, "Parent");
+    const exists = fake.app.vault.adapter.exists.bind(fake.app.vault.adapter);
+    fake.app.vault.adapter.exists = async (...args) => {
+      if (args[0] === "Parent/Child") {
+        await fake.app.fileManager.renameFile(parent, "Moved");
+        node(fake, "Parent");
+      }
+      return exists(...args);
+    };
+    const create = vi.spyOn(fake.app.vault, "createFolder");
+
+    await expect(service(fake).createNode("Parent", "Child")).rejects.toThrow("identity changed");
+    expect(create).not.toHaveBeenCalled();
+    expect(fake.files.has("Parent/Child")).toBe(false);
+  });
+
   it.each([2048, 3072])("checks a concurrent save of an open sibling with rank %s before committing", async (savedRank) => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md", content(["order=manual"]));

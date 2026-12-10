@@ -314,8 +314,9 @@ export class NodeService {
     return this.operations.consume(kind, newPath, oldPath);
   }
 
-  public createNode(parentPath: string, rawName: string, options: { alias?: string; body?: string } = {}): Promise<TFile> {
-    return this.exclusive(() => this.createNodeUnlocked(parentPath, rawName, options));
+  public createNode(parentPath: string, rawName: string, options: { alias?: string; body?: string } = {}, expectedParent?: TFolder): Promise<TFile> {
+    const parent = expectedParent ?? this.getFolder(parentPath) ?? undefined;
+    return this.exclusive(() => this.createNodeUnlocked(parentPath, rawName, options, parent));
   }
 
   public createNodePath(nodePath: string, options: { alias?: string; body?: string } = {}): Promise<TFile> {
@@ -969,9 +970,9 @@ export class NodeService {
     return folder;
   }
 
-  private async createNodeUnlocked(parentPath: string, rawName: string, options: { alias?: string; body?: string }): Promise<TFile> {
+  private async createNodeUnlocked(parentPath: string, rawName: string, options: { alias?: string; body?: string }, parent?: TFolder): Promise<TFile> {
     const undos: Undo[] = [];
-    try { return await this.createNodeStepUnlocked(parentPath, rawName, options, undos); }
+    try { return await this.createNodeStepUnlocked(parentPath, rawName, options, undos, undefined, parent); }
     catch (error) { return this.rollback(undos, error); }
   }
 
@@ -1013,16 +1014,20 @@ export class NodeService {
     options: { alias?: string; body?: string },
     undos: Undo[],
     stillAllowed?: () => boolean,
+    expectedParent?: TFolder,
   ): Promise<TFile> {
     const normalizedParent = normalizeVaultPath(parentPath);
     if (this.isIgnoredPath(normalizedParent)) throw new FolderNodesError("folder_unmanaged", { path: normalizedParent }, `Folder is unmanaged: ${normalizedParent}`);
-    if (normalizedParent !== "" && this.getFolder(normalizedParent) === null) throw new Error(`Unknown parent folder: ${normalizedParent}`);
+    const parent = expectedParent ?? this.getFolder(normalizedParent);
+    if (parent === null) throw new Error(`Unknown parent folder: ${normalizedParent}`);
+    this.assertEntryIdentity(parent, normalizedParent, TFolder);
     const name = sanitizeNewNodeName(rawName);
     this.assertChildFolderNameAllowed(normalizedParent, name);
     const folderPath = childVaultPath(normalizedParent, name);
     const notePath = `${folderPath}/${name}.md`;
     await this.assertAvailable(folderPath);
     await this.assertAvailable(notePath);
+    this.assertEntryIdentity(parent, normalizedParent, TFolder);
     const { folder, note, content } = await this.withCurrentOrder(normalizedParent, [], async (state) => {
       const rank = state.mode === "manual" ? rankForNewChild(state.children) : null;
       const content = createNodeDocument(options.alias ?? null, options.body ?? "", rank);

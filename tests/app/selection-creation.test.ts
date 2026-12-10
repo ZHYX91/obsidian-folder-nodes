@@ -147,6 +147,23 @@ describe("selection creation through the plugin", () => {
     expect(notices).toHaveLength(0);
   });
 
+  it("keeps a new-child prompt bound to the parent folder it displayed when opened", async () => {
+    const f = fixture();
+    const parent = f.fake.requireFolder("Parent");
+    f.plugin.promptCreateChild(parent);
+    const input = host.modals.at(-1)!.contentEl.querySelector<HTMLInputElement>("input")!;
+    input.value = "Child";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await f.fake.app.fileManager.renameFile(parent, "Moved");
+    f.fake.addFolder("Parent");
+    f.fake.addFile("Parent/Parent.md");
+    f.submit();
+
+    await vi.waitFor(() => expect(notices.at(-1)).toContain("identity changed"));
+    expect(f.fake.files.has("Parent/Child")).toBe(false);
+    expect(f.fake.files.has("Moved/Child")).toBe(false);
+  });
+
   it.each(["saved", "unsaved"])("preserves the original selection if the created note has a %s edit before link writeback", async (kind) => {
     const f = fixture({ confirm: false });
     const create = f.plugin.service.createNode.bind(f.plugin.service);
