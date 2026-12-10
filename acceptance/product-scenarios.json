@@ -627,17 +627,20 @@
     {
       "id": "selection-creation-with-multiple-tabs",
       "title": "Create from a parent note open in two tabs without repairing sibling ranks",
-      "surfaces": ["desktop", "android-emulator"],
+      "surfaces": [
+        "desktop",
+        "android-emulator"
+      ],
       "requiredCapabilities": {
         "desktop": [],
         "android-emulator": []
       },
       "steps": [
         "Open CreationOrder/CreationOrder.md in editing view. Keep the default Folder Nodes selection confirmation and alias settings. Run the acceptance provider command Preview Alpha with two editing tabs. Observe the second tab and the confirmation preview, then press Create.",
-        "Verify the new note CreationOrder/Alpha/Alpha.md opens. Return to the source from which the operation started and verify only Alpha became a link. Open Node Contents for CreationOrder and verify the Nodes appear in order Ranked, Alpha, Zulu. Retain screenshots of the opened Alpha and the final source/ordering."
+        "Verify the new note CreationOrder/Alpha/Alpha.md opens. Run Save Alpha editor observation and capture its notice. Return to the source from which the operation started and verify only Alpha became a link. Open Node Contents for CreationOrder and verify the Nodes appear in order Ranked, Alpha, Zulu. Retain screenshots of the opened Alpha and the final source/ordering."
       ],
       "expected": [
-        "The two open editing tabs do not prevent creation. The new node contains Alpha and the source retains the surrounding prose.",
+        "The two open editing tabs do not prevent creation. The new node contains Alpha and the source retains the surrounding prose. The editor observation records one range edit in the initiating editor and zero in its peer.",
         "Ranked keeps its existing rank, Zulu stays unranked, and Alpha joins the unranked group after Ranked. In the native archive both existing child notes are unchanged and Alpha has no rank."
       ]
     }

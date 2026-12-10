@@ -26,6 +26,11 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
       callback: () => this.previewWriteFixture(path, marker, reading, duplicate).catch((error) => new Notice(String(error))),
     });
     this.addCommand({
+      id: "save-selection-editor-observation",
+      name: "Save Alpha editor observation (disposable Vault only)",
+      callback: () => this.saveSelectionEditorObservation().catch((error) => new Notice(String(error))),
+    });
+    this.addCommand({
       id: "prepare-thumbnail-refresh",
       name: "Prepare same-path thumbnail refresh fixture",
       callback: () => this.prepareThumbnailRefresh().catch((error) => new Notice(String(error))),
@@ -128,12 +133,14 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
     if (view?.file?.path !== path || view.getMode() !== "source") {
       throw new Error(`Open ${path} in editing view first`);
     }
+    let peerEditor;
     if (duplicate) {
       const peer = this.app.workspace.getLeaf("tab");
       await peer.openFile(view.file, { state: { mode: "source" } });
       if (peer.view.file !== view.file || peer.view.getMode() !== "source" || peer.view.editor === view.editor) {
         throw new Error("Expected two editing tabs for the same note");
       }
+      peerEditor = peer.view.editor;
       this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
     }
     const editor = view.editor;
@@ -141,6 +148,7 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
     const start = source.indexOf(marker);
     if (start < 0 || source.indexOf(marker, start + marker.length) >= 0) throw new Error("Expected one acceptance marker");
     editor.setSelection(editor.offsetToPos(start), editor.offsetToPos(start + marker.length));
+    if (peerEditor !== undefined) this.observeSelectionEditors(editor, peerEditor);
     if (editor.getSelection() !== marker || !this.app.commands.executeCommandById("folder-nodes:create-from-selection")) {
       throw new Error("Folder Nodes did not open its selection preview");
     }
@@ -155,6 +163,41 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
     }
     new Notice(duplicate ? `${marker} is ready to confirm with two editing tabs.`
       : `${marker} is ready to confirm in ${reading ? "Reading" : "editing"} view.`, 8000);
+  }
+
+  observeSelectionEditors(source, peer) {
+    this.selectionEditorObservation?.restore();
+    const calls = { initiatingEditor: 0, peerEditor: 0 };
+    const watch = (editor, name) => {
+      const descriptor = Object.getOwnPropertyDescriptor(editor, "replaceRange");
+      const replaceRange = editor.replaceRange;
+      const wrapper = function (...args) {
+        calls[name] += 1;
+        return Reflect.apply(replaceRange, this, args);
+      };
+      editor.replaceRange = wrapper;
+      return () => {
+        if (editor.replaceRange !== wrapper) return;
+        if (descriptor === undefined) delete editor.replaceRange;
+        else Object.defineProperty(editor, "replaceRange", descriptor);
+      };
+    };
+    const restoreSource = watch(source, "initiatingEditor");
+    const restorePeer = watch(peer, "peerEditor");
+    const restore = () => { restoreSource(); restorePeer(); };
+    this.register(restore);
+    this.selectionEditorObservation = { calls, restore };
+  }
+
+  async saveSelectionEditorObservation() {
+    const vault = await this.assertThumbnailVault();
+    const observation = this.selectionEditorObservation;
+    if (observation === undefined) throw new Error("Prepare Alpha with two editing tabs first");
+    const path = "_creation-order-editor.json";
+    if (await vault.adapter.exists(path)) throw new Error("An Alpha editor observation already exists");
+    observation.restore();
+    await vault.adapter.write(path, `${JSON.stringify(observation.calls, null, 2)}\n`);
+    new Notice(`Alpha editor observation. Initiating: ${observation.calls.initiatingEditor}; peer: ${observation.calls.peerEditor}.`, 8000);
   }
 
   async prepareThumbnailRefresh() {

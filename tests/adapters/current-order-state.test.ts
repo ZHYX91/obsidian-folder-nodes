@@ -134,6 +134,41 @@ describe("Current ordering state at queued operation entry", () => {
     expect(fake.contents.get(created.path)).toContain("rank=1024");
   });
 
+  it("rolls back the creation if a sibling becomes complete while reading ranks", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md", content(["order=manual"]));
+    node(fake, "Existing", 1024);
+    fake.addFolder("Waiting");
+    const waiting = content(["rank=2048"], "outside this operation");
+    const read = fake.app.vault.read.bind(fake.app.vault);
+    fake.app.vault.read = async (file) => {
+      if (file.path === "Existing/Existing.md" && !fake.files.has("Waiting/Waiting.md")) {
+        fake.addFile("Waiting/Waiting.md", waiting);
+      }
+      return read(file);
+    };
+
+    await expect(service(fake).createNode("", "New child")).rejects.toThrow("Ordering structure changed");
+    expect(fake.files.has("New child")).toBe(false);
+    expect(fake.contents.get("Waiting/Waiting.md")).toBe(waiting);
+  });
+
+  it("does not write disk ranks through an unsupported editor during leaf conversion", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md", content(["order=manual"]));
+    node(fake, "Unranked");
+    const sibling = fake.requireFile("Unranked/Unranked.md");
+    const leaf = fake.addFile("Leaf.md", "leaf body");
+    const tab = { view: { file: sibling, editor: { getValue: () => "unsaved body" } } } as unknown as WorkspaceLeaf;
+    fake.app.workspace.getLeavesOfType = () => [tab];
+    const process = vi.spyOn(fake.app.vault, "process");
+
+    await expect(service(fake).convertLeafNote(leaf)).rejects.toThrow("without a supported editor");
+    expect(process).not.toHaveBeenCalled();
+    expect(fake.files.get("Leaf.md")).toBe(leaf);
+    expect(fake.contents.get(sibling.path)).toBe("body");
+  });
+
   it.each(["initially", "during rank validation"])("rolls back creation when parent tabs disagree %s", async (when) => {
     const fake = new FakeObsidian();
     const parent = fake.addFile("Vault.md", content(["order=manual"]));

@@ -56,6 +56,7 @@ interface CurrentOrderState extends ChildOrderState {
   readonly parentPath: string;
   readonly parentNote: TFile | null;
   readonly expectedChildren: TAbstractFile[];
+  readonly excludedFolders: readonly TFolder[];
   readonly sources: Map<TFile, string>;
   readonly bindings: OrderSourceBinding[];
   readonly versions: ReadonlyMap<TFile, number>;
@@ -1139,13 +1140,16 @@ export class NodeService {
     parentPath: string,
     extraNotes: readonly TFile[],
     operation: (state: CurrentOrderState) => Promise<T>,
-    ranks: "manual" | "always" | "none" | "append" = "manual",
+    ranks: "manual" | "always" | "none" | "create" = "manual",
   ): Promise<T> {
     const parent = parentPath === "" ? this.app.vault.getRoot() : this.getFolder(parentPath);
     if (parent === null) throw new FolderNodesError("target_folder_unknown", { path: parentPath }, `Unknown target folder: ${parentPath}`);
     const parentNote = this.getCanonicalFile(parentPath);
     const expectedChildren = [...parent.children];
     const children = this.childRecords(parentPath);
+    const includedPaths = new Set(children.map(({ childPath }) => childPath));
+    const excludedFolders = expectedChildren.filter((child): child is TFolder =>
+      child instanceof TFolder && !includedPaths.has(child.path));
     const childNotes = children.map((child) => ({ child, note: this.getCanonicalFile(child.childPath) }));
     const sources = new Map<TFile, string>();
     const bindings: OrderSourceBinding[] = [];
@@ -1161,11 +1165,11 @@ export class NodeService {
       if (file instanceof TFile && versions.has(file)) versions.set(file, versions.get(file)! + 1);
     });
     try {
-      const allowMatchingEditors = ranks === "append";
+      const allowMatchingEditors = ranks === "create";
       const read = async (file: TFile, field: "order" | "rank") => {
         if (sources.has(file)) return;
         const path = paths.get(file)!;
-        const snapshot = await this.readCurrentOrderingSource(file, path, allowMatchingEditors ? "append" : "ordering");
+        const snapshot = await this.readCurrentOrderingSource(file, path, allowMatchingEditors ? "create" : "ordering");
         sources.set(file, snapshot.source);
         bindings.push({ file, path, editor: snapshot.editor, field, allowMatchingEditors });
       };
@@ -1180,7 +1184,7 @@ export class NodeService {
         for (const note of extraNotes) await read(note, "rank");
       }
       const state: CurrentOrderState = {
-        parent, parentPath, parentNote, expectedChildren, sources, bindings, versions, mode,
+        parent, parentPath, parentNote, expectedChildren, excludedFolders, sources, bindings, versions, mode,
         children: mode === "manual" ? children.sort(compareChildren) : naturalOrder(children),
       };
       await this.assertCurrentOrderState(state);
@@ -1197,7 +1201,7 @@ export class NodeService {
     this.assertEntryIdentity(file, path, TFile);
     if (this.getCanonicalFile(dirname(path)) !== file) throw new Error(`Ordering source changed: ${path}`);
     if (binding.allowMatchingEditors) {
-      const editors = this.findAppendOrderEditors(file, path);
+      const editors = this.findCreationOrderEditors(file, path);
       if (editor === null ? editors.length !== 0 : !editors.some((current) => sameMarkdownTarget(current, editor))) {
         throw new Error(`Ordering editor changed: ${path}`);
       }
@@ -1244,7 +1248,8 @@ export class NodeService {
       const currentChildren = new Set(state.parent.children);
       if (this.getCanonicalFile(state.parentPath) !== state.parentNote
         || state.parent.children.length !== state.expectedChildren.length
-        || state.expectedChildren.some((child) => !currentChildren.has(child))) {
+        || state.expectedChildren.some((child) => !currentChildren.has(child))
+        || state.excludedFolders.some((folder) => !this.isIgnoredPath(folder.path) && this.getCanonicalFile(folder.path) !== null)) {
         throw new Error(`Ordering structure changed: ${state.parentPath}`);
       }
       for (const binding of state.bindings) this.assertOrderBinding(binding, state.sources.get(binding.file)!);
@@ -1284,7 +1289,7 @@ export class NodeService {
       state.sources.set(note, change.after);
       receipts.push(change);
       return rank;
-    }, "append");
+    }, "create");
   }
 
   private async appendRankIfManual(parentPath: string, note: TFile, undos: Undo[]): Promise<void> {
@@ -1296,7 +1301,7 @@ export class NodeService {
         order: readOrderingProperties(state.sources.get(note)!, note.path, "rank", "node").rank };
       const plan = planInsert(siblings, moved, siblings.length);
       await this.applyOrderPatches(plan.patches, note.parent instanceof TFolder ? note.parent : null, undos, state.sources, true);
-    }, "append");
+    });
   }
 
   private async migrateUnlocked(
@@ -1505,12 +1510,11 @@ export class NodeService {
     }, before);
   }
 
-  private async readCurrentOrderingSource(file: TFile, path: string, operation: "ordering" | "merge" | "append"): Promise<{ source: string; editor: OpenMarkdownTarget | null }> {
+  private async readCurrentOrderingSource(file: TFile, path: string, operation: "ordering" | "merge" | "create"): Promise<{ source: string; editor: OpenMarkdownTarget | null }> {
     this.assertEntryIdentity(file, path, TFile);
-    if (operation === "append") {
-      // Append can read agreement across editors. The eventual rank writes still
-      // have to resolve a single writable target through applyFileChange.
-      const editor = this.findAppendOrderEditors(file, path)[0] ?? null;
+    if (operation === "create") {
+      // Creation only reads existing notes. Rank writes target the new note.
+      const editor = this.findCreationOrderEditors(file, path)[0] ?? null;
       return { source: editor === null ? await this.app.vault.read(file) : editor.currentSource(), editor };
     }
     const editor = this.findOpenMarkdownTarget(file, path);
@@ -1651,7 +1655,7 @@ export class NodeService {
     });
   }
 
-  private findAppendOrderEditors(file: TFile, path: string): OpenMarkdownTarget[] {
+  private findCreationOrderEditors(file: TFile, path: string): OpenMarkdownTarget[] {
     const editors = this.openMarkdownTargets(path, "ordering-read");
     if (editors.some((editor) => editor.file !== file)) throw new FolderNodesError("source_node_changed");
     return editors;
