@@ -82,6 +82,7 @@ export function prepareSelectionCreation(
     const note = await service.createNode(parentPath, nodeName, options);
     let linkDispatched = false;
     try {
+      if (app.vault.getAbstractFileByPath(note.path) !== note) throw new FolderNodesError("source_node_changed");
       const link = prepareSelectionLink(app.fileManager.generateMarkdownLink(note, sourcePath, undefined, label), label, tableContext);
       if (assertSelectionCurrent() !== sourceView) throw new FolderNodesError("selection_editor_changed");
       const viewStillBound = (): boolean => isActive() && findSourceView() === sourceView;

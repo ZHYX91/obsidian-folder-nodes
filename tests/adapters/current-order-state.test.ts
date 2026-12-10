@@ -169,6 +169,36 @@ describe("Current ordering state at queued operation entry", () => {
     expect(fake.contents.get(sibling.path)).toBe("body");
   });
 
+  it.each([2048, 3072])("checks a concurrent save of an open sibling with rank %s before committing", async (savedRank) => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md", content(["order=manual"]));
+    node(fake, "A", 1024);
+    node(fake, "B", 2048);
+    const sibling = fake.requireFile("B/B.md");
+    const leaves = [orderTab(sibling, () => content(["rank=2048"])), orderTab(sibling, () => content(["rank=2048"]))];
+    fake.app.workspace.getLeavesOfType = () => leaves;
+    const read = fake.app.vault.read.bind(fake.app.vault);
+    const saved = content([`rank=${savedRank}`], "concurrent disk write");
+    let changed = false;
+    fake.app.vault.read = async (file) => {
+      if (file.path === "A/A.md" && !changed) {
+        changed = true;
+        await fake.app.vault.modify(sibling, saved);
+      }
+      return read(file);
+    };
+
+    const creation = service(fake).createNode("", "New child");
+    if (savedRank === 2048) {
+      const note = await creation;
+      expect(fake.contents.get(note.path)).toContain("rank=3072");
+    } else {
+      await expect(creation).rejects.toThrow("Ordering source changed: B/B.md");
+      expect(fake.files.has("New child")).toBe(false);
+    }
+    expect(fake.contents.get(sibling.path)).toBe(saved);
+  });
+
   it.each(["initially", "during rank validation"])("rolls back creation when parent tabs disagree %s", async (when) => {
     const fake = new FakeObsidian();
     const parent = fake.addFile("Vault.md", content(["order=manual"]));

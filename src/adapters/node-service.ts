@@ -10,7 +10,7 @@ import {
 import { VaultOperationCoordinator, type VaultEventKind } from "./vault-operation-coordinator";
 import { NodeMerge, type OpenMarkdownTarget } from "./node-merge";
 import { deepEqual, readOrderingProperties } from "./node-merge-frontmatter";
-import { CreatedNodeRecovery, type FileChangeReceipt } from "./created-node-recovery";
+import { CreatedNodeRecovery } from "./created-node-recovery";
 import { matchesFolderExemption, matchesLeafNoteExemption } from "../core/exemptions";
 import { FolderNodesError } from "../core/folder-nodes-error";
 import { classifyFileIdentity, classifyFolderIdentity, type FileIdentity, type FolderIdentity } from "../core/identity";
@@ -37,6 +37,13 @@ import type {
 import { editableVisualCandidates } from "../core/visual";
 
 type Undo = () => Promise<void>;
+
+interface FileChangeReceipt {
+  readonly after: string;
+  readonly before: string;
+  readonly file: TFile;
+  readonly path: string;
+}
 
 interface ChildOrderState {
   readonly mode: "natural" | "manual";
@@ -87,8 +94,6 @@ export class NodeService {
     assertFolder: (folder, path) => this.assertEntryIdentity(folder, path, TFolder),
     canonicalFile: (path) => this.getCanonicalFile(path),
     currentEntry: (path) => this.app.vault.getAbstractFileByPath(path),
-    readCurrentSource: (file) => this.readCurrentSource(file),
-    restoreFileChange: (receipt) => this.restoreFileChange(receipt),
     trashFile: (file, path, content) => this.trashCreatedFile(file, path, content),
     trashFolder: (folder, path) => this.trashCreatedFolder(folder, path),
   });
@@ -1008,28 +1013,32 @@ export class NodeService {
     const notePath = `${folderPath}/${name}.md`;
     await this.assertAvailable(folderPath);
     await this.assertAvailable(notePath);
-    this.assertActive();
-    if (stillAllowed?.() === false) throw new Error("Automatic node creation is unavailable while settings are read-only");
-    this.expectEvent("create", folderPath);
-    const createdFolder = await this.app.vault.createFolder(folderPath);
-    undos.push(() => this.trashCreatedFolder(createdFolder, folderPath));
-    this.assertActive();
-    this.expectEvent("create", notePath);
-    const initialContent = createNodeDocument(options.alias?.trim() || null, options.body ?? "");
-    const note = await this.app.vault.create(notePath, initialContent);
-    undos.push(() => this.trashCreatedFile(note, notePath, initialContent));
+    const { folder, note, content } = await this.withCurrentOrder(normalizedParent, [], async (state) => {
+      let content = createNodeDocument(options.alias?.trim() || null, options.body ?? "");
+      if (state.mode === "manual") {
+        const rank = rankForNewChild(state.children);
+        if (readOrderingProperties(content, notePath, "rank", "node").rank !== rank) {
+          content = patchFolderNodesFrontmatter(content, { rank });
+        }
+      }
+      this.assertActive();
+      if (stillAllowed?.() === false) throw new Error("Automatic node creation is unavailable while settings are read-only");
+      this.expectEvent("create", folderPath);
+      const folder = await this.app.vault.createFolder(folderPath);
+      undos.push(() => this.trashCreatedFolder(folder, folderPath));
+      state.expectedChildren.push(folder);
+      this.assertActive();
+      this.expectEvent("create", notePath);
+      const note = await this.app.vault.create(notePath, content);
+      undos.push(() => this.trashCreatedFile(note, notePath, content));
+      return { folder, note, content };
+    }, "create");
+    this.assertEntryIdentity(folder, folderPath, TFolder);
     this.assertEntryIdentity(note, notePath, TFile);
-    this.assertActive();
-    const orderReceipts: FileChangeReceipt[] = [];
-    const rank = await this.assignCreatedNodeRank(normalizedParent, note, undos, orderReceipts);
-    this.createdNodes.set(note, {
-      folder: createdFolder,
-      folderPath,
-      notePath,
-      initialContent,
-      finalContent: rank === undefined ? initialContent : patchFolderNodesFrontmatter(initialContent, { rank }),
-      orderReceipts,
-    });
+    if (note.parent !== folder || this.getCanonicalFile(folderPath) !== note) {
+      throw new Error(`Created node changed before completion: ${folderPath}`);
+    }
+    this.createdNodes.set(note, { folder, folderPath, notePath, content });
     return note;
   }
 
@@ -1240,6 +1249,11 @@ export class NodeService {
           ? await this.app.vault.read(binding.file)
           : binding.editor.currentSource();
         this.assertOrderSource(binding, current, expected);
+        // An editing buffer can lead the saved file at entry. An observed save
+        // during creation must also agree, since another writer can bypass the editor.
+        if (binding.allowMatchingEditors && binding.editor !== null && version !== 0) {
+          this.assertOrderSource(binding, await this.app.vault.read(binding.file), expected);
+        }
         state.sources.set(binding.file, current);
         checked.set(binding.file, version);
       }
@@ -1270,26 +1284,6 @@ export class NodeService {
 
   private readRank(note: TFile | null): number | null {
     return note === null ? null : this.propertiesForNote(note).rank;
-  }
-
-  private assignCreatedNodeRank(
-    parentPath: string,
-    note: TFile,
-    undos: Undo[],
-    receipts: FileChangeReceipt[],
-  ): Promise<number | null | undefined> {
-    return this.withCurrentOrder(parentPath, [note], async (state) => {
-      if (state.mode !== "manual") return undefined;
-      const siblings = state.children.filter(({ childPath }) => childPath !== dirname(note.path));
-      const rank = rankForNewChild(siblings);
-      const source = state.sources.get(note)!;
-      if (readOrderingProperties(source, note.path, "rank", "node").rank === rank) return undefined;
-      const change = await this.patchFolderNodesTransactional(note, { rank }, undos, source, true);
-      if (change === null) return undefined;
-      state.sources.set(note, change.after);
-      receipts.push(change);
-      return rank;
-    }, "create");
   }
 
   private async appendRankIfManual(parentPath: string, note: TFile, undos: Undo[]): Promise<void> {
@@ -1535,11 +1529,6 @@ export class NodeService {
       const view = leaf.view as typeof leaf.view & { file?: TFile | null; editor?: Editor };
       return view.file?.path === path && view.editor !== undefined;
     })) throw new Error(`Cannot read current ordering while the note is open without a supported editor: ${path}`);
-  }
-
-  private async readCurrentSource(file: TFile): Promise<string> {
-    const target = this.findOpenMarkdownTarget(file, file.path);
-    return target?.currentSource() ?? this.app.vault.cachedRead(file);
   }
 
   private async readPropertyScanSource(file: TFile): Promise<string | null> {

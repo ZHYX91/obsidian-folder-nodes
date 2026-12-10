@@ -826,14 +826,57 @@ describe("NodeService structural safety", () => {
     expect(fake.requireFile("C/external.md")).toBeDefined();
   });
 
-  it("rolls back its own manual rank without treating it as an external edit", async () => {
+  it("creates a manual rank with the new note and rolls it back with the note", async () => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md", "---\nfolder-nodes:\n  - order=manual\n---\n", { "folder-nodes": ["order=manual"] });
     const nodes = service(fake);
+    const create = vi.spyOn(fake.app.vault, "create");
+    const process = vi.spyOn(fake.app.vault, "process");
     const note = await nodes.createNode("", "A", { body: "selected" });
     expect(fake.contents.get(note.path)).toContain("rank=1024");
+    expect(create).toHaveBeenCalledExactlyOnceWith(note.path, expect.stringContaining("rank=1024"));
+    expect(process).not.toHaveBeenCalled();
     await nodes.rollbackCreatedNode(note);
     expect(fake.files.has("A")).toBe(false);
+  });
+
+  it("does not return a replacement note as a successful natural-order creation", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md", "natural order");
+    const read = fake.app.vault.read.bind(fake.app.vault);
+    let replaced = false;
+    fake.app.vault.read = async (file) => {
+      if (file.path === "Vault.md" && fake.files.has("A/A.md") && !replaced) {
+        replaced = true;
+        fake.remove("A/A.md");
+        fake.addFile("A/A.md", "external replacement");
+      }
+      return read(file);
+    };
+
+    await expect(service(fake).createNode("", "A")).rejects.toMatchObject({
+      cause: expect.objectContaining({ message: expect.stringContaining("identity changed") }),
+    });
+    expect(fake.contents.get("A/A.md")).toBe("external replacement");
+    expect(fake.trashed).toEqual([]);
+  });
+
+  it("does not write a second time when an editor opens the newly ranked note during creation", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md", "---\nfolder-nodes:\n  - order=manual\n---\n");
+    const create = fake.app.vault.create.bind(fake.app.vault);
+    const process = vi.spyOn(fake.app.vault, "process");
+    fake.app.vault.create = async (path, content) => {
+      const file = await create(path, content);
+      const pane = markdownEditorLeaf(file, "unsaved edit");
+      fake.app.workspace.getLeavesOfType = () => [{ view: { file, editor: pane.leaf.view.editor } }] as never;
+      return file;
+    };
+
+    const note = await service(fake).createNode("", "A");
+
+    expect(fake.contents.get(note.path)).toContain("rank=1024");
+    expect(process).not.toHaveBeenCalled();
   });
 
   it.each(["unchanged", "dirty", "multiple", "without-save", "unloaded"])(
