@@ -177,6 +177,7 @@ export class NodeGraphCanvasRenderer {
   private palette: CanvasPalette;
   private readonly relationCounts = new Map<string, { readonly links: number; readonly structure: number }>();
   private searchMatches = new Set<string>();
+  private searchPreviewPath: string | null = null;
   private visiblePoints: readonly NodeGraphCanvasPoint[] = [];
   private width = 1;
 
@@ -252,6 +253,7 @@ export class NodeGraphCanvasRenderer {
     this.visiblePoints = [];
     this.projectedById.clear();
     this.searchMatches.clear();
+    this.searchPreviewPath = null;
     this.neighbors.clear();
     this.focusContextPaths.clear();
     this.relationCounts.clear();
@@ -378,8 +380,9 @@ export class NodeGraphCanvasRenderer {
     this.scheduleDraw();
   }
 
-  public setSearchMatches(paths: Iterable<string>): void {
+  public setSearchMatches(paths: Iterable<string>, previewPath: string | null): void {
     this.searchMatches = new Set(paths);
+    this.searchPreviewPath = previewPath;
     this.scheduleDraw();
   }
 
@@ -1050,19 +1053,26 @@ export class NodeGraphCanvasRenderer {
     if (record === undefined) return;
     const focused = point.id === this.focusPath;
     const neighbor = this.neighbors.has(point.id);
-    const match = this.searchMatches.has(point.id);
+    const preview = point.id === this.searchPreviewPath;
+    const match = preview || this.searchMatches.has(point.id);
     const unrelated = this.focusPath !== null && !this.focusContextPaths.has(point.id);
     const presentation = this.presentationForPoint(point);
     const depthAlpha = this.dimension === "3d" ? Math.max(0.5, Math.min(1, presentation.scale)) : 1;
     const hiddenAlpha = record.hiddenSourcePath !== null && record.hiddenSourcePath !== undefined && record.hiddenExplicit !== true ? 0.62 : 1;
     const alpha = unrelated ? 0.45 : (record.boundary === true ? 0.62 : 1) * depthAlpha * hiddenAlpha;
     this.context.save();
-    this.context.globalAlpha = alpha;
+    this.context.globalAlpha = preview ? 1 : alpha;
     if (presentation.kind === "dot") {
       this.context.fillStyle = focused || match ? this.palette.accent : record.visual.accent ?? this.palette.border;
       this.context.beginPath();
       this.context.arc(point.x, point.y, presentation.radius, 0, Math.PI * 2);
       this.context.fill();
+      if (preview) {
+        this.context.strokeStyle = this.palette.accent;
+        this.context.beginPath();
+        this.context.arc(point.x, point.y, presentation.radius + 3, 0, Math.PI * 2);
+        this.context.stroke();
+      }
       this.context.restore();
       return;
     }
@@ -1072,7 +1082,7 @@ export class NodeGraphCanvasRenderer {
     const top = point.y - height / 2;
     this.context.fillStyle = point.id === this.hoveredPath ? this.palette.nodeHover : this.palette.node;
     this.context.strokeStyle = focused || match ? this.palette.accent : neighbor ? this.palette.mutedText : this.palette.border;
-    this.context.lineWidth = focused ? 2.5 : match ? 2 : 1;
+    this.context.lineWidth = preview ? 3 : focused ? 2.5 : match ? 2 : 1;
     this.context.beginPath();
     this.context.roundRect(left, top, width, height, Math.min(10 * presentation.scale, height / 2));
     this.context.fill();

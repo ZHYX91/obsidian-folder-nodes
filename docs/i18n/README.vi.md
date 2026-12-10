@@ -20,7 +20,7 @@ Bạn cũng có thể đặt `main.js`, `manifest.json` và `styles.css` cùng m
 
 Trên máy tính, kéo thẻ trong **Nội dung nút** để sắp xếp các nút có cùng nút cha. Để đổi nút cha, thả nút vào thư mục đích trong trình duyệt tệp. Muốn đặt nút ngay trước hoặc sau một nút cùng cấp, hãy bật sắp xếp thủ công cho các nút con của nút cha. Trên Android, dùng menu để di chuyển hoặc sắp xếp nút.
 
-Trong đồ thị 2D trên máy tính, dùng **Sắp xếp lại nút** để sắp xếp các nút con khi nút cha dùng thứ tự thủ công. Để chuyển một nút sang thư mục khác, bật **Đồ thị nút → Cho phép kéo để thay đổi phân cấp nút** (mặc định tắt), thả vào giữa nút cha mới rồi xác nhận đích. Đồ thị 3D và đồ thị Canvas lớn chỉ dùng để duyệt.
+Trong đồ thị 2D trên máy tính, dùng **Sắp xếp lại nút** để sắp xếp các nút con khi nút cha dùng thứ tự thủ công. Để chuyển một nút sang thư mục khác, bật **Đồ thị nút → Cho phép kéo để thay đổi phân cấp nút** (mặc định tắt), thả vào giữa nút cha mới rồi xác nhận đích. Trong mọi đồ thị, chọn một nút có thể di chuyển rồi dùng **Chuyển nút** để di chuyển hoặc sắp xếp thủ công.
 
 Dùng **Sắp xếp album** để chọn thứ tự trong album. **Sao chép tất cả liên kết ảnh** sao chép liên kết của mọi ảnh theo thứ tự đó, kể cả các trang sau. Trong **Chung → Chế độ xem nội dung**, chọn ảnh nhúng hoặc liên kết thường và có thể thêm dòng trống giữa các ảnh. Theo mặc định, mỗi ảnh được sao chép dưới dạng liên kết nhúng trên một dòng riêng, không có dòng trống xen giữa. Ảnh trong thư mục con không được sao chép.
 

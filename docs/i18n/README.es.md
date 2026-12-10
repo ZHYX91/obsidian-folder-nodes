@@ -20,7 +20,7 @@ También puedes colocar `main.js`, `manifest.json` y `styles.css` de la misma ve
 
 En el escritorio, arrastra las tarjetas de **Contenido del nodo** para ordenar los nodos que comparten un mismo padre. Para cambiar de padre, suelta el nodo sobre la carpeta de destino en el explorador de archivos. Para colocarlo justo antes o después de otro nodo, activa el orden manual de los hijos en el padre. En Android puedes mover y ordenar los nodos desde el menú.
 
-En el grafo 2D de escritorio, usa **Reorganizar nodos** para reordenar los hijos de un nodo con orden manual. Para mover un nodo a otra carpeta, activa **Gráfico de nodos → Permitir arrastrar para cambiar la jerarquía de nodos** (desactivado por defecto), suéltalo en el centro del nuevo padre y confirma el destino. Los grafos 3D y los grafos grandes en Canvas solo permiten navegar.
+En el grafo 2D de escritorio, usa **Reorganizar nodos** para reordenar los hijos de un nodo con orden manual. Para mover un nodo a otra carpeta, activa **Gráfico de nodos → Permitir arrastrar para cambiar la jerarquía de nodos** (desactivado por defecto), suéltalo en el centro del nuevo padre y confirma el destino. En cualquier grafo, selecciona un nodo que se pueda mover y usa **Mover nodo** para moverlo o reordenarlo manualmente.
 
 Usa **Orden del álbum** para ordenar el álbum. **Copiar todos los enlaces de imágenes** copia en ese orden los enlaces de todas las imágenes, incluidas las de las páginas siguientes. En **General → Vista de contenido** puedes elegir imágenes incrustadas o enlaces normales, con o sin líneas en blanco entre ellos. Por defecto, cada imagen se copia como una incrustación en su propia línea, sin líneas en blanco entre imágenes. Las imágenes de las subcarpetas quedan fuera.
 

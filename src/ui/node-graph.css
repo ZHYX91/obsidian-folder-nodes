@@ -9,6 +9,7 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+  container: folder-nodes-graph / inline-size;
 }
 
 .folder-nodes-node-graph-disabled {
@@ -25,7 +26,6 @@
   z-index: 30;
   display: grid;
   flex: 0 0 auto;
-  grid-template-rows: auto auto;
   background: var(--background-primary);
   border-bottom: 1px solid var(--background-modifier-border);
 }
@@ -46,6 +46,7 @@
 
 .folder-nodes-node-graph-toolbar-secondary {
   min-height: 36px;
+  flex-wrap: wrap;
   border-top: 1px solid var(--background-modifier-border);
 }
 
@@ -56,8 +57,44 @@
 }
 
 .folder-nodes-node-graph-search {
-  flex: 0 1 240px;
-  min-width: 140px;
+  display: flex;
+  flex: 1 1 265px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 360px;
+}
+
+.folder-nodes-node-graph-search-field {
+  flex: 1 1 105px;
+  min-width: min(105px, 100%);
+}
+
+.folder-nodes-node-graph-search-status {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.folder-nodes-node-graph-search-steps {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.folder-nodes-node-graph-search-steps[hidden] {
+  display: none;
+}
+
+.folder-nodes-node-graph-search-steps > .clickable-icon {
+  width: 36px;
+  height: 36px;
+  padding: 4px;
+}
+
+.folder-nodes-node-graph-search-steps > .clickable-icon:disabled {
+  opacity: 0.45;
 }
 
 .folder-nodes-node-graph-search .search-input-container {
@@ -66,7 +103,7 @@
 
 .folder-nodes-node-graph-search input[type="search"] {
   width: 100%;
-  height: 32px;
+  height: 36px;
   padding-inline-start: 30px;
   padding-inline-end: 30px;
 }
@@ -77,6 +114,7 @@
 
 .folder-nodes-node-graph-links-toggle,
 .folder-nodes-node-graph-range-button,
+.folder-nodes-node-graph-move-button,
 .folder-nodes-node-graph-scope-button,
 .folder-nodes-node-graph-switch-button {
   width: auto;
@@ -99,6 +137,7 @@
 
 .folder-nodes-node-graph-links-toggle:hover,
 .folder-nodes-node-graph-range-button:hover,
+.folder-nodes-node-graph-move-button:hover:not(:disabled),
 .folder-nodes-node-graph-scope-button:hover:not(:disabled),
 .folder-nodes-node-graph-switch-button:hover {
   color: var(--text-normal);
@@ -234,12 +273,13 @@
   display: flex;
   flex: 1 1 auto;
   align-items: center;
+  flex-wrap: wrap;
   gap: 3px;
   min-width: 0;
 }
 
 .folder-nodes-node-graph-scope-path {
-  max-width: min(320px, 34vw);
+  max-width: min(320px, 34cqw);
   margin-inline-end: auto;
   overflow: hidden;
   color: var(--text-muted);
@@ -253,13 +293,18 @@
   padding: 3px 7px;
 }
 
+.folder-nodes-node-graph-move-button {
+  padding: 3px 8px;
+}
+
 .folder-nodes-node-graph-scope-button.is-active {
   color: var(--text-accent);
   background: var(--background-secondary);
   border-color: var(--background-modifier-border);
 }
 
-.folder-nodes-node-graph-scope-button:disabled {
+.folder-nodes-node-graph-scope-button:disabled,
+.folder-nodes-node-graph-move-button:disabled {
   opacity: 0.45;
 }
 
@@ -679,6 +724,14 @@
   box-shadow: 0 0 0 1px var(--interactive-accent);
 }
 
+.folder-nodes-node-graph-view .folder-nodes-node-graph-node.is-search-preview {
+  z-index: 10001 !important;
+  opacity: 1;
+  filter: none;
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
 .folder-nodes-node-graph-label {
   min-width: 0;
   overflow: hidden;
@@ -739,7 +792,7 @@
   border: 0;
 }
 
-@media (max-width: 700px) {
+@container folder-nodes-graph (max-width: 700px) {
   .folder-nodes-node-graph-toolbar-primary,
   .folder-nodes-node-graph-toolbar-secondary {
     gap: 5px;
@@ -751,28 +804,27 @@
   }
 
   .folder-nodes-node-graph-search {
-    flex: 1 1 160px;
+    flex-basis: 240px;
   }
 
   .folder-nodes-node-graph-scope-path {
-    max-width: min(180px, 30vw);
+    max-width: min(180px, 30cqw);
   }
 }
 
-@media (max-width: 480px) {
+@container folder-nodes-graph (max-width: 480px) {
   .folder-nodes-node-graph-search {
     flex-basis: 100%;
+    max-width: 100%;
     order: -1;
   }
 
   .folder-nodes-node-graph-toolbar-secondary {
     align-items: stretch;
-    flex-wrap: wrap;
   }
 
   .folder-nodes-node-graph-scope {
     flex-basis: 100%;
-    flex-wrap: wrap;
   }
 
   .folder-nodes-node-graph-scope-path {
@@ -785,6 +837,8 @@
   .folder-nodes-node-graph-search input[type="search"],
   .folder-nodes-node-graph-links-toggle,
   .folder-nodes-node-graph-range-button,
+  .folder-nodes-node-graph-move-button,
+  .folder-nodes-node-graph-rearrange,
   .folder-nodes-node-graph-scope-button,
   .folder-nodes-node-graph-switch-button,
   .folder-nodes-node-graph-zoom-level,
@@ -820,6 +874,18 @@
 .folder-nodes-node-graph-rearrange.is-active {
   background: var(--interactive-accent);
   color: var(--text-on-accent);
+}
+
+.folder-nodes-node-graph-placement-status {
+  min-width: 0;
+  padding: 5px 12px;
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--background-secondary);
+  border-top: 1px solid var(--background-modifier-border);
 }
 
 .folder-nodes-node-graph-node-body[draggable="true"] { cursor: grab; }

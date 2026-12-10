@@ -13,8 +13,10 @@ export interface NodeGraphToolbarLabels {
   readonly globalScopeTooltip: string;
   readonly localScope: string;
   readonly localScopeTooltip: string;
+  readonly nextMatch: string;
   readonly noLinks: string;
   readonly nodeGraph: string;
+  readonly previousMatch: string;
   readonly scope: string;
   readonly selectNodeFirst: string;
   readonly showLinks: string;
@@ -35,8 +37,14 @@ export interface NodeGraphToolbarModel {
   readonly scopeLabel: string;
   readonly scopeMode: "global" | "local" | "subtree";
   readonly searchQuery: string;
+  readonly searchResults: NodeGraphToolbarSearchResults;
   readonly showLinks: boolean;
   readonly visibleLinks: number;
+}
+
+export interface NodeGraphToolbarSearchResults {
+  readonly canNavigate: boolean;
+  readonly status: string;
 }
 
 export interface NodeGraphToolbarActions {
@@ -46,6 +54,7 @@ export interface NodeGraphToolbarActions {
   readonly onReturnGlobal: () => void;
   readonly onSearchChange: (value: string) => void;
   readonly onSearchEnter: () => boolean;
+  readonly onSearchStep: (step: -1 | 1) => boolean;
   readonly onShowLinks: () => void;
   readonly onSubtreeScope: () => void;
 }
@@ -77,7 +86,7 @@ export function renderNodeGraphToolbar(
   primary.createDiv({ cls: "folder-nodes-node-graph-title", text: labels.nodeGraph });
 
   const searchHost = primary.createDiv({ cls: "folder-nodes-node-graph-search" });
-  const search = new SearchComponent(searchHost)
+  const search = new SearchComponent(searchHost.createDiv({ cls: "folder-nodes-node-graph-search-field" }))
     .setPlaceholder(labels.findNode)
     .setValue(model.searchQuery)
     .onChange(actions.onSearchChange);
@@ -85,21 +94,36 @@ export function renderNodeGraphToolbar(
   let composing = false;
   search.inputEl.addEventListener("compositionstart", () => { composing = true; });
   search.inputEl.addEventListener("compositionend", () => { composing = false; });
-  search.inputEl.addEventListener("keydown", (event) => {
-    if (composing || event.isComposing) return;
+  searchHost.addEventListener("keydown", (event) => {
+    // Some IMEs report 229 on their final keydown after clearing isComposing.
+    if (composing || event.isComposing || Reflect.get(event, "keyCode") === 229) return;
     if (event.key === "Escape") {
       event.preventDefault();
+      search.inputEl.focus({ preventScroll: true });
       search.setValue("");
       actions.onSearchChange("");
       return;
     }
-    if (event.key !== "Enter" || !actions.onSearchEnter()) return;
-    event.preventDefault();
+    if (event.target !== search.inputEl || event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey) return;
+    const handled = event.shiftKey ? actions.onSearchStep(-1) : actions.onSearchEnter();
+    if (handled) event.preventDefault();
   });
   setTooltip(search.inputEl, labels.findNode);
   search.clearButtonEl.setAttribute("aria-label", labels.clearSearch);
   search.clearButtonEl.addClass("folder-nodes-node-graph-search-clear");
   setTooltip(search.clearButtonEl, labels.clearSearch);
+  searchHost.createSpan({ cls: "folder-nodes-node-graph-search-status", attr: { role: "status" } });
+  const steps = searchHost.createDiv({ cls: "folder-nodes-node-graph-search-steps" });
+  for (const [step, icon] of [[-1, "chevron-up"], [1, "chevron-down"]] as const) {
+    const button = steps.createEl("button", {
+      cls: "clickable-icon",
+      attr: { "data-node-graph-search-step": String(step), type: "button" },
+    });
+    setIcon(button, icon);
+    button.addEventListener("click", () => actions.onSearchStep(step));
+  }
+  updateSearchStepLabels(toolbar, labels);
+  updateNodeGraphSearchResults(toolbar, model.searchResults);
 
   const linksToggle = primary.createEl("button", {
     cls: `folder-nodes-node-graph-links-toggle${model.showLinks ? " is-active" : ""}`,
@@ -206,6 +230,8 @@ export function updateNodeGraphToolbar(
     clearSearch.setAttribute("aria-label", labels.clearSearch);
     setTooltip(clearSearch, labels.clearSearch);
   }
+  updateSearchStepLabels(toolbar, labels);
+  updateNodeGraphSearchResults(toolbar, model.searchResults);
   const links = toolbar.querySelector<HTMLButtonElement>(".folder-nodes-node-graph-links-toggle");
   if (links !== null) {
     links.toggleClass("is-active", model.showLinks);
@@ -261,6 +287,24 @@ export function updateNodeGraphToolbar(
   if (help !== null) {
     help.setAttribute("aria-label", labels.viewportHelp);
     setTooltip(help, labels.viewportHelp);
+  }
+}
+
+export function updateNodeGraphSearchResults(toolbar: HTMLElement, results: NodeGraphToolbarSearchResults): void {
+  const status = toolbar.querySelector<HTMLElement>(".folder-nodes-node-graph-search-status");
+  if (status !== null && status.textContent !== results.status) status.setText(results.status);
+  const steps = toolbar.querySelector<HTMLElement>(".folder-nodes-node-graph-search-steps");
+  if (steps === null) return;
+  steps.hidden = results.status === "";
+  for (const button of steps.querySelectorAll<HTMLButtonElement>("button")) button.disabled = !results.canNavigate;
+}
+
+function updateSearchStepLabels(toolbar: HTMLElement, labels: NodeGraphToolbarLabels): void {
+  for (const [step, name] of [[-1, labels.previousMatch], [1, labels.nextMatch]] as const) {
+    const button = toolbar.querySelector<HTMLButtonElement>(`[data-node-graph-search-step='${step}']`);
+    if (button === null) continue;
+    button.setAttribute("aria-label", name);
+    setTooltip(button, name);
   }
 }
 

@@ -90,7 +90,7 @@ import { DEFAULT_NODE_GRAPH_SETTINGS } from "../shared/settings";
 import { formatError, interfaceTextDirection, resolvedLanguage, t } from "./i18n";
 import { ConfirmModal } from "./prompt-modal";
 import { observeNodeGraphDomViewport } from "./node-graph-dom-viewport";
-import { describeGraphButton, renderNodeGraphToolbar, updateNodeGraphToolbar, type NodeGraphToolbarLabels, type NodeGraphToolbarModel } from "./node-graph-toolbar";
+import { describeGraphButton, renderNodeGraphToolbar, updateNodeGraphSearchResults, updateNodeGraphToolbar, type NodeGraphToolbarLabels, type NodeGraphToolbarModel, type NodeGraphToolbarSearchResults } from "./node-graph-toolbar";
 import {
   NodeGraphCanvasRenderer,
   type NodeGraphCanvasRecord,
@@ -135,6 +135,7 @@ export interface NodeGraphViewOptions {
   readonly getIndexSnapshot: () => NodeGraphIndexSnapshot;
   readonly getSettings?: () => NodeGraphSettings;
   readonly placement?: NodeGraphPlacementService;
+  readonly onMoveMenu?: (anchor: HTMLElement, path: string) => void;
   readonly onNodeMenu?: (event: MouseEvent, path: string, contribute?: (menu: Menu) => void) => void;
 }
 
@@ -154,6 +155,7 @@ type GraphPlacementDrag = {
   readonly session: PlacementSession<TFolder>;
 };
 type GraphDropZone = "before" | "into" | "after";
+type GraphDropMarker = { readonly element: HTMLElement; readonly zone: GraphDropZone };
 
 type GraphDrag = {
   readonly pointerId: number;
@@ -189,7 +191,7 @@ export class FolderNodeGraphView extends ItemView {
   private drag: GraphDrag | null = null;
   private rearranging = false;
   private placementDrag: GraphPlacementDrag | null = null;
-  private placementMarker: HTMLElement | null = null;
+  private placementMarker: GraphDropMarker | null = null;
   private placementModal: ConfirmModal | null = null;
   private readonly pointers = new Map<number, GraphPointer>();
   private readonly nodeElements = new Map<string, HTMLElement>();
@@ -331,12 +333,14 @@ export class FolderNodeGraphView extends ItemView {
     else if (this.dimension === "3d" && this.focusPath !== null) this.center3DOnFocus();
     else this.applyFocus(true);
     this.applyNeighborhood();
-    this.updateScopeControls();
+    this.updateSelectionControls();
   }
 
   private handleScopeKey(event: KeyboardEvent): false | undefined {
     if (!this.keyScopeActive || !this.contentEl.isConnected || event.defaultPrevented) return;
-    if (event.key === "Escape" && this.rearranging && this.contentEl.contains(this.contentEl.ownerDocument.activeElement)) {
+    const active = this.contentEl.ownerDocument.activeElement;
+    if (event.key === "Escape" && !event.isComposing && Reflect.get(event, "keyCode") !== 229 && this.rearranging && this.contentEl.contains(active)
+      && !active?.closest(".folder-nodes-node-graph-search")) {
       this.stopRearranging();
       this.render();
       this.contentEl.querySelector<HTMLElement>(".folder-nodes-node-graph-rearrange")?.focus();
@@ -510,6 +514,8 @@ export class FolderNodeGraphView extends ItemView {
     const sourceData = this.buildGraphData();
     const data = sourceData;
     this.displayGraphData = data;
+    const results = this.searchSummary();
+    this.searchPreviewPath = results.matches[this.searchResultIndex(results)]?.path ?? null;
     this.contentEl.style.setProperty("--folder-nodes-node-graph-card-height", `${data.layout.nodeHeight}px`);
     this.denseThreeD = this.dimension === "3d" && data.model.nodes.length > NODE_GRAPH_DENSE_3D_THRESHOLD;
     this.contentEl.toggleClass("is-dense-3d", this.denseThreeD);
@@ -517,8 +523,8 @@ export class FolderNodeGraphView extends ItemView {
     toolbar.dir = interfaceTextDirection();
     if (retainedToolbar !== null) {
       updateNodeGraphToolbar(retainedToolbar, this.toolbarModel(), this.toolbarLabels());
-      this.updateScopeControls();
     }
+    this.updateSelectionControls();
     const surface = this.contentEl.createDiv({ cls: "folder-nodes-node-graph-scroll" });
     const visibleEdgeCount = edgesForShowLinks(data.model, this.showLinks).length;
     const usesCanvas = shouldUseNodeGraphCanvas(data.model.nodes.length, visibleEdgeCount, this.settings().largeGraphThreshold);
@@ -531,15 +537,17 @@ export class FolderNodeGraphView extends ItemView {
     else if (this.dimension === "2d") this.render2D(surface, data);
     else this.render3D(surface, data);
     if (this.canvasRenderer === null) this.applyFocus(this.dimension === "2d");
-    this.highlightSearch(this.searchQuery);
+    this.highlightSearch();
     this.applyNeighborhood();
     if (this.searchQuery.trim() !== "") this.centerSearchPreview();
   }
 
   private updateRearrangeButton(toolbar: HTMLElement, available: boolean): void {
     let button = toolbar.querySelector<HTMLButtonElement>(".folder-nodes-node-graph-rearrange");
+    let status = toolbar.querySelector<HTMLElement>(".folder-nodes-node-graph-placement-status");
     if (!available) {
       button?.remove();
+      status?.remove();
       return;
     }
     if (button === null) {
@@ -553,9 +561,14 @@ export class FolderNodeGraphView extends ItemView {
         this.restoreViewportState(viewport);
       });
     }
-    button.setText(t("nodeGraphRearrange"));
+    button.setText(t(this.rearranging ? "nodeGraphFinishRearranging" : "nodeGraphRearrange"));
     button.setAttribute("aria-pressed", String(this.rearranging));
     button.toggleClass("is-active", this.rearranging);
+    if (this.rearranging && status === null) {
+      status = toolbar.createDiv({ cls: "folder-nodes-node-graph-placement-status", attr: { role: "status" } });
+    }
+    if (!this.rearranging) status?.remove();
+    this.updatePlacementStatus();
   }
 
   private stopRearranging(): void {
@@ -566,8 +579,28 @@ export class FolderNodeGraphView extends ItemView {
   }
 
   private clearPlacementMarker(): void {
-    this.placementMarker?.removeClass("folder-nodes-drop-before", "folder-nodes-drop-into", "folder-nodes-drop-after");
+    if (this.placementMarker === null) return;
+    this.placementMarker.element.removeClass(`folder-nodes-drop-${this.placementMarker.zone}`);
     this.placementMarker = null;
+    this.updatePlacementStatus();
+  }
+
+  private updatePlacementStatus(): void {
+    const status = this.contentEl.querySelector<HTMLElement>(".folder-nodes-node-graph-placement-status");
+    if (status === null) return;
+    const marker = this.placementMarker;
+    const text = marker === null
+      ? t(this.settings().allowNodeReparenting ? "nodeGraphRearrangeWithMoveHint" : "nodeGraphRearrangeHint")
+      : this.placementDescription(marker.element, marker.zone);
+    if (status.textContent !== text) status.setText(text);
+    status.title = text;
+  }
+
+  private placementDescription(element: HTMLElement, zone: GraphDropZone): string {
+    const path = element.dataset.nodePath ?? "";
+    const target = path === "" ? this.displayGraphData?.records.get(path)?.label ?? "/" : path;
+    const key = zone === "before" ? "nodeGraphDropBefore" : zone === "after" ? "nodeGraphDropAfter" : "nodeGraphDropInto";
+    return t(key, { target });
   }
 
   private clearPlacementDrag(): void {
@@ -604,13 +637,18 @@ export class FolderNodeGraphView extends ItemView {
       if (drag === null) return;
       event.preventDefault();
       event.stopPropagation();
-      this.clearPlacementMarker();
       const candidate = this.graphPlacementCandidate(drag, node, record.path, event);
       const ready = candidate !== null && drag.session.continuePreview(candidate.intent);
       if (event.dataTransfer != null) event.dataTransfer.dropEffect = ready ? "move" : "none";
-      if (!ready || candidate === null) return;
-      this.placementMarker = candidate.marker;
+      if (!ready || candidate === null) {
+        this.clearPlacementMarker();
+        return;
+      }
+      if (this.placementMarker?.element === candidate.marker && this.placementMarker.zone === candidate.zone) return;
+      this.placementMarker?.element.removeClass(`folder-nodes-drop-${this.placementMarker.zone}`);
+      this.placementMarker = { element: candidate.marker, zone: candidate.zone };
       candidate.marker.addClass(`folder-nodes-drop-${candidate.zone}`);
+      this.updatePlacementStatus();
     });
     node.addEventListener("drop", (event) => {
       const drag = this.placementDrag;
@@ -618,7 +656,7 @@ export class FolderNodeGraphView extends ItemView {
       event.preventDefault();
       event.stopPropagation();
       const candidate = this.graphPlacementCandidate(drag, node, record.path, event);
-      const wasPreviewed = this.placementMarker === candidate?.marker;
+      const wasPreviewed = this.placementMarker?.element === candidate?.marker && this.placementMarker?.zone === candidate?.zone;
       this.clearPlacementDrag();
       if (candidate === null || !wasPreviewed || drag.session.commit(candidate.intent) === null) return;
       const stillAllowed = (): boolean => this.keyScopeActive && this.rearranging
@@ -637,9 +675,9 @@ export class FolderNodeGraphView extends ItemView {
       }
       const destination = childVaultPath(candidate.parentPath, drag.source.name);
       this.placementModal?.close();
-      this.placementModal = new ConfirmModal(this.app, t("nodeGraphRearrange"), t("nodeGraphReparentPreview", {
-        source: drag.sourcePath, destination,
-      }), t("confirm"), false, commit);
+      const preview = t("nodeGraphReparentPreview", { source: drag.sourcePath, destination });
+      const message = candidate.zone === "into" ? preview : `${preview} ${this.placementDescription(candidate.marker, candidate.zone)}`;
+      this.placementModal = new ConfirmModal(this.app, t("nodeGraphRearrange"), message, t("confirm"), false, commit);
       this.placementModal.open();
     });
   }
@@ -712,6 +750,7 @@ export class FolderNodeGraphView extends ItemView {
       scopeLabel: this.scopeLabel(),
       scopeMode: this.graphScope.mode,
       searchQuery: this.searchQuery,
+      searchResults: this.toolbarSearchResults(),
       showLinks: this.showLinks,
       visibleLinks,
     };
@@ -729,8 +768,10 @@ export class FolderNodeGraphView extends ItemView {
       globalScopeTooltip: label("globalScopeTooltip"),
       localScope: t("nodeGraphViewLocal"),
       localScopeTooltip: label("localScopeTooltip"),
+      nextMatch: t("nodeGraphNextMatch"),
       noLinks: label("noLinks"),
       nodeGraph: label("nodeGraph"),
+      previousMatch: t("nodeGraphPreviousMatch"),
       scope: label("scope"),
       selectNodeFirst: label("selectNodeFirst"),
       showLinks: label("showLinks"),
@@ -761,9 +802,17 @@ export class FolderNodeGraphView extends ItemView {
       onReturnGlobal: () => this.setGraphScope(GLOBAL_NODE_GRAPH_SCOPE),
       onSearchChange: (value) => this.setSearchQuery(value),
       onSearchEnter: () => {
-        const match = this.firstSearchMatch(this.searchQuery);
-        if (match === null) return false;
-        this.setFocus(match);
+        if (this.searchPreviewPath === null) return false;
+        this.setFocus(this.searchPreviewPath);
+        return true;
+      },
+      onSearchStep: (step) => {
+        const results = this.searchSummary();
+        const count = results.matches.length;
+        if (count < 2) return false;
+        const match = results.matches[(this.searchResultIndex(results) + step + count) % count];
+        if (match === undefined) return false;
+        this.previewSearchMatch(match.path);
         return true;
       },
       onShowLinks: () => {
@@ -777,11 +826,10 @@ export class FolderNodeGraphView extends ItemView {
         if (this.focusPath !== null) this.setGraphScope({ mode: "subtree", rootPath: this.focusPath });
       },
     });
-    this.updateScopeControls();
     return toolbar;
   }
 
-  private updateScopeControls(): void {
+  private updateSelectionControls(): void {
     for (const button of this.contentEl.querySelectorAll<HTMLButtonElement>("[data-node-graph-scope-action]")) {
       const action = button.dataset.nodeGraphScopeAction;
       const current = this.graphScope.mode === action && this.graphScope.mode !== "global"
@@ -795,6 +843,38 @@ export class FolderNodeGraphView extends ItemView {
       button.title = description;
       describeGraphButton(button, description);
     }
+    this.updateMoveMenuButton();
+  }
+
+  private updateMoveMenuButton(): void {
+    const openMoveMenu = this.options.onMoveMenu;
+    const controls = this.contentEl.querySelector<HTMLElement>(".folder-nodes-node-graph-toolbar-secondary");
+    if (openMoveMenu === undefined || controls === null) return;
+    let button = controls.querySelector<HTMLButtonElement>(".folder-nodes-node-graph-move-button");
+    if (button === null) {
+      const anchor = controls.createEl("button", {
+        cls: "folder-nodes-node-graph-move-button",
+        attr: { "aria-haspopup": "menu", type: "button" },
+      });
+      anchor.addEventListener("click", () => {
+        const record = this.moveMenuRecord();
+        if (record !== undefined) openMoveMenu(anchor, record.path);
+      });
+      button = anchor;
+    }
+    const record = this.moveMenuRecord();
+    button.disabled = record === undefined;
+    button.setText(t("move"));
+    const description = record === undefined ? t("nodeGraphSelectMovableNode") : t("nodeGraphMoveSelected", { name: record.label });
+    button.title = description;
+    describeGraphButton(button, description);
+    button.setAttribute("aria-label", t("move"));
+  }
+
+  private moveMenuRecord(): GraphRecord | undefined {
+    if (this.focusPath === null || this.focusPath === "") return undefined;
+    const record = this.displayGraphData?.records.get(this.focusPath);
+    return record?.boundary === false && record.notePath !== null ? record : undefined;
   }
 
   private toggleExpansion(path: string, branch: boolean): void {
@@ -833,7 +913,7 @@ export class FolderNodeGraphView extends ItemView {
     if (changed) this.markWorkspaceStateDirty();
     this.applyFocus(false);
     this.applyNeighborhood();
-    this.updateScopeControls();
+    this.updateSelectionControls();
   }
 
   private openNodeMenu(event: MouseEvent, path: string): void {
@@ -932,7 +1012,7 @@ export class FolderNodeGraphView extends ItemView {
       this.searchSnapshot = null;
       this.searchPreviewPath = null;
       if (restored === null) {
-        this.highlightSearch("");
+        this.previewSearchMatch(null);
         return;
       }
       const focusChanged = this.focusPath !== restored.focusId;
@@ -945,42 +1025,58 @@ export class FolderNodeGraphView extends ItemView {
       if (focusChanged) this.markWorkspaceStateDirty();
       return;
     }
-    const match = this.firstSearchMatch(value);
-    this.searchPreviewPath = match;
-    if (match === null || this.topology === null) {
-      this.highlightSearch(value);
-      return;
-    }
-    const expanded = expandNodeGraphAncestors(this.topology, this.graphScope, this.currentExpansion, [match]);
-    const changed = !sameIds(expanded.expandedIds, this.currentExpansion.expandedIds);
-    if (changed) {
-      this.currentExpansion = expanded;
-      this.expansionSession = withNodeGraphExpansion(this.expansionSession, this.graphScope, expanded);
-      this.render();
-    } else {
-      this.highlightSearch(value);
-      this.centerSearchPreview();
-    }
+    this.previewSearchMatch(this.searchSummary().first?.path ?? null);
   }
 
-  private firstSearchMatch(rawQuery: string): string | null {
-    return this.searchSummary(rawQuery).first?.path ?? null;
+  private searchResultIndex(results: NodeGraphSearchSummary): number {
+    return Math.max(0, results.matches.findIndex(({ path }) => path === this.searchPreviewPath));
   }
 
-  private highlightSearch(rawQuery: string): void {
+  private toolbarSearchResults(): NodeGraphToolbarSearchResults {
+    if (this.searchQuery.trim() === "") return { canNavigate: false, status: "" };
+    const results = this.searchSummary();
+    const count = results.matches.length;
+    return {
+      canNavigate: count > 1,
+      status: count === 0 ? t("nodeGraphNoSearchResults")
+        : t("nodeGraphSearchPosition", { current: this.searchResultIndex(results) + 1, count }),
+    };
+  }
+
+  private previewSearchMatch(path: string | null): void {
+    this.searchPreviewPath = path;
+    if (path !== null && this.topology !== null) {
+      const expanded = expandNodeGraphAncestors(this.topology, this.graphScope, this.currentExpansion, [path]);
+      if (!sameIds(expanded.expandedIds, this.currentExpansion.expandedIds)) {
+        this.currentExpansion = expanded;
+        this.expansionSession = withNodeGraphExpansion(this.expansionSession, this.graphScope, expanded);
+        this.render();
+        return;
+      }
+    }
+    const toolbar = this.contentEl.querySelector<HTMLElement>(".folder-nodes-node-graph-toolbar");
+    if (toolbar !== null) updateNodeGraphSearchResults(toolbar, this.toolbarSearchResults());
+    this.highlightSearch();
+    this.centerSearchPreview();
+  }
+
+  private highlightSearch(): void {
+    const { bestPaths } = this.searchSummary();
     if (this.canvasRenderer !== null) {
-      this.canvasRenderer.setSearchMatches(this.searchSummary(rawQuery).bestPaths);
+      this.canvasRenderer.setSearchMatches(bestPaths, this.searchPreviewPath);
       return;
     }
-    const matches = this.searchSummary(rawQuery).bestPaths;
-    for (const [path, node] of this.nodeElements) node.toggleClass("is-search-match", matches.has(path));
+    for (const [path, node] of this.nodeElements) {
+      node.toggleClass("is-search-match", bestPaths.has(path));
+      node.toggleClass("is-search-preview", path === this.searchPreviewPath);
+    }
   }
 
-  private searchSummary(rawQuery: string): NodeGraphSearchSummary {
-    const query = rawQuery.trim();
+  private searchSummary(): NodeGraphSearchSummary {
+    const query = this.searchQuery.trim();
     if (this.searchResultsCache?.generation === this.graphDataGeneration
       && this.searchResultsCache.query === query) return this.searchResultsCache.summary;
-    const summary = summarizeNodeGraphSearch(this.graphSearchRecords(), query);
+    const summary = summarizeNodeGraphSearch(query === "" ? [] : this.graphSearchRecords(), query);
     this.searchResultsCache = { generation: this.graphDataGeneration, query, summary };
     return summary;
   }
@@ -1288,7 +1384,7 @@ export class FolderNodeGraphView extends ItemView {
           const changed = this.focusPath !== path;
           this.focusPath = path;
           if (changed) this.markWorkspaceStateDirty();
-          this.updateScopeControls();
+          this.updateSelectionControls();
         },
         onToggle: (path, branch) => this.toggleExpansion(path, branch),
         onZoomChange: (zoom) => this.updateZoomIndicator(zoom),

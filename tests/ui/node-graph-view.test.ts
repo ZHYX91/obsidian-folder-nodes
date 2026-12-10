@@ -116,6 +116,30 @@ describe("Node Graph progressive view", () => {
     expect(openFolderNode).not.toHaveBeenCalled();
   });
 
+  it.each(["2d", "3d", "canvas"] as const)("opens the selected-node move menu from the %s toolbar", async (mode) => {
+    const dependencies = graphViewDependencies(nodeGraphSnapshot(), {
+      ...structuredClone(DEFAULT_NODE_GRAPH_SETTINGS),
+      defaultDimension: mode === "3d" ? "3d" : "2d",
+      largeGraphThreshold: mode === "canvas" ? 1 : 500,
+    });
+    const onMoveMenu = vi.fn();
+    const view = new FolderNodeGraphView({ app: dependencies.app } as never, dependencies.service, { ...dependencies.options, onMoveMenu });
+    openViews.push(view);
+    await view.onOpen();
+    const button = view.contentEl.querySelector<HTMLButtonElement>(".folder-nodes-node-graph-move-button")!;
+    expect(button.disabled).toBe(true);
+    view.setFocus("");
+    expect(button.disabled).toBe(true);
+    view.setFocus("Work");
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-description")).toBe("Move or reorder Work.");
+    button.click();
+    expect(onMoveMenu).toHaveBeenLastCalledWith(button, "Work");
+    view.setFocus("Personal");
+    button.click();
+    expect(onMoveMenu).toHaveBeenLastCalledWith(button, "Personal");
+  });
+
   it("restores the keyboard toggle and keeps fitted viewport state across branch redraws", async () => {
     const { view } = await graphViewFixture();
     document.body.append(view.contentEl);
@@ -579,6 +603,62 @@ describe("Node Graph progressive view", () => {
     expect(restoredCanvas?.style.top).toBe("13px");
     expect(restoredCanvas?.style.transform).toBe("scale(0.73)");
     expect(fixture.requestSaveLayout).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["DOM", "Canvas"])("steps through ranked search matches in %s and restores the pre-search selection", async (renderer) => {
+    const { view, requestSaveLayout } = await graphViewFixture(true, {
+      ...structuredClone(DEFAULT_NODE_GRAPH_SETTINGS),
+      largeGraphThreshold: renderer === "Canvas" ? 1 : 500,
+    });
+    document.body.append(view.containerEl);
+    try {
+      view.setFocus("Personal");
+      requestSaveLayout.mockClear();
+      const input = searchInput(view);
+      const status = view.contentEl.querySelector<HTMLElement>(".folder-nodes-node-graph-search-status")!;
+      const previous = view.contentEl.querySelector<HTMLButtonElement>("[data-node-graph-search-step='-1']")!;
+      const next = view.contentEl.querySelector<HTMLButtonElement>("[data-node-graph-search-step='1']")!;
+      input.value = "Work";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(status.textContent).toBe("1 of 6");
+      expect(previous.disabled).toBe(false);
+      const composingEnter = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter", shiftKey: true });
+      Object.defineProperty(composingEnter, "keyCode", { value: 229 });
+      input.dispatchEvent(composingEnter);
+      expect(status.textContent).toBe("1 of 6");
+      expect(composingEnter.defaultPrevented).toBe(false);
+      previous.focus();
+      previous.click();
+      expect(status.textContent).toBe("6 of 6");
+      expect(document.activeElement).toBe(previous);
+      if (renderer === "DOM") expect(graphNode(view, "Work/A/Two").classList.contains("is-search-preview")).toBe(true);
+      next.click();
+      expect(status.textContent).toBe("1 of 6");
+      next.click();
+      expect(status.textContent).toBe("2 of 6");
+      input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter", shiftKey: true }));
+      expect(status.textContent).toBe("1 of 6");
+      next.click();
+      expect(view.getState().focus).toBe("Personal");
+      expect(requestSaveLayout).not.toHaveBeenCalled();
+      input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+      expect(view.getState().focus).toBe("Work/A");
+      next.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+      expect(status.textContent).toBe("");
+      expect(input.value).toBe("");
+      expect(document.activeElement).toBe(input);
+      expect(view.getState().focus).toBe("Personal");
+      if (renderer === "DOM") expect(visiblePaths(view)).not.toContain("Work/A");
+
+      input.value = "missing node";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(status.textContent).toBe("No matches");
+      expect(previous.disabled && next.disabled).toBe(true);
+      input.value = "Deep";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(status.textContent).toBe("1 of 1");
+      expect(previous.disabled && next.disabled).toBe(true);
+    } finally { view.containerEl.remove(); }
   });
 
   it("restores the real Canvas camera after temporary search reveal", async () => {

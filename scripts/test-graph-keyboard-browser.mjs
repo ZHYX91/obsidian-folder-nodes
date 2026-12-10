@@ -33,6 +33,39 @@ await withBrowserFixture({
     assert.ok(summary.text && summary.insideToolbar && summary.fits, `${language} graph status is clipped: ${JSON.stringify(summary)}`);
   }
   await send("Emulation.clearDeviceMetricsOverride");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1100, height: 780, deviceScaleFactor: 1, mobile: false });
+  for (const width of [240, 360]) {
+    await evaluate(`window.graphKeyboard.prepare("dom", "unbound", {language: "de", width: ${width}})`);
+    const layout = await evaluate(`(() => {
+      const toolbar = document.querySelector(".folder-nodes-node-graph-toolbar");
+      const title = toolbar.querySelector(".folder-nodes-node-graph-title");
+      const input = toolbar.querySelector("input[type=search]");
+      input.value = "no matching node";
+      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      const status = toolbar.querySelector(".folder-nodes-node-graph-search-status");
+      const bounds = toolbar.getBoundingClientRect();
+      const controls = [...toolbar.querySelectorAll("button, input, .folder-nodes-node-graph-search-status")];
+      return {
+        width: bounds.width,
+        titleHidden: getComputedStyle(title).display === "none",
+        empty: status.textContent,
+        fits: controls.every(control => {
+          const rect = control.getBoundingClientRect();
+          return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        }),
+        steps: [...toolbar.querySelectorAll("[data-node-graph-search-step]")].map(button => {
+          const rect = button.getBoundingClientRect();
+          return [rect.width, rect.height];
+        }),
+      };
+    })()`);
+    assert.equal(layout.width, width);
+    assert.equal(layout.titleHidden, true);
+    assert.equal(layout.empty, "Keine Treffer");
+    assert.ok(layout.fits, `Graph controls overflow a ${width}px pane in a wide window: ${JSON.stringify(layout)}`);
+    assert.deepEqual(layout.steps, [[36, 36], [36, 36]]);
+  }
+  await send("Emulation.clearDeviceMetricsOverride");
   await evaluate('window.graphKeyboard.prepare("dom", "unbound")');
   const labels = await evaluate(`Array.from(document.querySelectorAll(
     ".folder-nodes-node-graph-links-toggle, .folder-nodes-node-graph-range-button, .folder-nodes-node-graph-scope-button"

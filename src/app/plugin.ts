@@ -396,6 +396,15 @@ export default class FolderNodesPlugin extends Plugin {
     this.showMenu(menu, anchor);
   }
 
+  protected openNodePlacementMenu(anchor: HTMLElement, folder: TFolder): void {
+    const menu = new Menu();
+    for (const action of this.nodePlacementActions(folder)) {
+      menu.addItem((item) => item.setTitle(action.title).setIcon(action.icon).setDisabled(action.disabled === true)
+        .onClick(() => { if (action.disabled !== true) this.runAction(Promise.resolve().then(action.run)); }));
+    }
+    this.showMenu(menu, anchor);
+  }
+
   protected contributeNodeActions(actions: NodeAction[], folder: TFolder, surface: NodeActionSurface): void {
     void actions;
     void folder;
@@ -890,18 +899,27 @@ export default class FolderNodesPlugin extends Plugin {
       run: () => this.runRepair(() => this.service.setChildOrderMode(folder.path, childOrder === "manual" ? "natural" : "manual")),
     });
     if (!root) {
+      const [move, up, down] = this.nodePlacementActions(folder);
       actions.push(
         { id: "rename", group: "structure", icon: "pencil", title: t("rename"), run: () => this.promptRename(folder) },
-        { id: "move", group: "structure", icon: "folder-input", title: t("move"), run: () => this.promptMove(folder) },
+        move,
         { id: "merge", group: "structure", icon: "combine", title: t("merge"), run: () => this.promptMerge(folder) },
-        { id: "move-up", group: "structure", icon: "arrow-up", title: t("moveUp"), disabled: !this.service.canReorder(folder, -1), run: () => this.runRepair(() => this.service.reorder(folder, -1)) },
-        { id: "move-down", group: "structure", icon: "arrow-down", title: t("moveDown"), disabled: !this.service.canReorder(folder, 1), run: () => this.runRepair(() => this.service.reorder(folder, 1)) },
+        up,
+        down,
         { id: "unmanaged", group: "management", icon: "shield-off", title: t("setUnmanagedSubtree"), run: () => this.setFolderUnmanaged(folder.path) },
         { id: "delete", group: "management", icon: "trash-2", title: t("deleteNodeSubtree"), warning: true, run: () => this.confirmDelete(folder) },
       );
     }
     this.contributeNodeActions(actions, folder, surface);
     return actions;
+  }
+
+  private nodePlacementActions(folder: TFolder): readonly [NodeAction, NodeAction, NodeAction] {
+    return [
+      { id: "move", group: "structure", icon: "folder-input", title: t("move"), run: () => this.promptMove(folder) },
+      { id: "move-up", group: "structure", icon: "arrow-up", title: t("moveUp"), disabled: !this.service.canReorder(folder, -1), run: () => this.runRepair(() => this.service.reorder(folder, -1)) },
+      { id: "move-down", group: "structure", icon: "arrow-down", title: t("moveDown"), disabled: !this.service.canReorder(folder, 1), run: () => this.runRepair(() => this.service.reorder(folder, 1)) },
+    ];
   }
 
   private openEntryMenu(anchor: ContentsMenuAnchor, entry: TAbstractFile, sourceFolder: TFolder): void {

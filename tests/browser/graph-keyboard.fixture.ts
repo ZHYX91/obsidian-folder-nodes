@@ -43,7 +43,7 @@ Object.assign(window, { graphKeyboard: {
     const app = { scope, vault: { getName: () => "Vault" }, workspace: { requestSaveLayout: () => {} } };
     const settings = { ...structuredClone(DEFAULT_NODE_GRAPH_SETTINGS), largeGraphThreshold: kind.startsWith("dom") ? 500 : 1 };
     view = new FolderNodeGraphView({ app } as never, { openFolderNode: async (path, newLeaf) => { opens.push({ path, newLeaf: newLeaf === true }); } },
-      { getIndexSnapshot: () => ({ records, links: new Map(), revision: 1 }), getSettings: () => settings, onNodeMenu: () => {} });
+      { getIndexSnapshot: () => ({ records, links: new Map(), revision: 1 }), getSettings: () => settings, onMoveMenu: () => {}, onNodeMenu: () => {} });
     view.containerEl.style.cssText = `width:${layout?.width ?? 680}px;height:590px`;
     view.contentEl.style.height = "590px";
     let owner = document;

@@ -20,7 +20,7 @@ Você também pode colocar `main.js`, `manifest.json` e `styles.css` da mesma ve
 
 No computador, arraste os cartões em **Conteúdo do nó** para reordenar os nós que têm o mesmo pai. Para mudar o pai, solte o nó sobre a pasta de destino no explorador de arquivos. Para posicioná-lo logo antes ou depois de outro nó, ative a ordenação manual dos filhos no nó pai. No Android, use o menu para mover ou reordenar nós.
 
-No grafo 2D do computador, use **Reorganizar nós** para reordenar os filhos de um nó com ordenação manual. Para mover um nó para outra pasta, ative **Grafo de nós → Permitir arrastar para alterar a hierarquia dos nós** (desativado por padrão), solte-o no centro do novo nó pai e confirme o destino. Grafos 3D e grafos grandes em Canvas servem apenas para navegação.
+No grafo 2D do computador, use **Reorganizar nós** para reordenar os filhos de um nó com ordenação manual. Para mover um nó para outra pasta, ative **Grafo de nós → Permitir arrastar para alterar a hierarquia dos nós** (desativado por padrão), solte-o no centro do novo nó pai e confirme o destino. Em qualquer grafo, selecione um nó que possa ser movido e use **Mover nó** para movê-lo ou reordená-lo manualmente.
 
 Use **Ordenação do álbum** para ordenar o álbum. **Copiar todos os links das imagens** copia os links de todas as imagens nessa ordem, inclusive das páginas seguintes. Em **Geral → Visualização de conteúdo**, escolha entre imagens incorporadas ou links comuns, com ou sem linhas em branco entre eles. Por padrão, cada imagem é copiada como uma incorporação em sua própria linha, sem linhas em branco entre elas. Imagens em subpastas ficam de fora.
 

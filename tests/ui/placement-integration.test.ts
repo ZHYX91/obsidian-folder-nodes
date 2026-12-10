@@ -541,16 +541,20 @@ describe("Node Graph rearrangement", () => {
     const mode = view.contentEl.querySelector<HTMLButtonElement>(".folder-nodes-node-graph-rearrange")!;
     const card = (path: string) => view.contentEl.querySelector<HTMLElement>(`[data-node-path="${path}"]`)!;
     const handle = (path: string) => card(path).querySelector<HTMLButtonElement>(".folder-nodes-node-graph-node-body")!;
-    const drop = (sourcePath: string, targetPath: string, y: number) => {
+    const previewDrop = (targetPath: string, y: number) => {
       const target = card(targetPath);
       target.getBoundingClientRect = () => ({ top: 0, height: 100 } as DOMRect);
-      handle(sourcePath).dispatchEvent(dragEvent("dragstart"));
       const preview = dragEvent("dragover", y);
       target.dispatchEvent(preview);
-      target.dispatchEvent(dragEvent("drop", y));
       return preview.dataTransfer?.dropEffect;
     };
-    return { view, nodes, fake, settings, b, mode, handle, drop };
+    const drop = (sourcePath: string, targetPath: string, y: number) => {
+      handle(sourcePath).dispatchEvent(dragEvent("dragstart"));
+      const effect = previewDrop(targetPath, y);
+      card(targetPath).dispatchEvent(dragEvent("drop", y));
+      return effect;
+    };
+    return { view, nodes, fake, settings, b, mode, handle, card, drop, previewDrop };
   }
 
   it("keeps default browsing write-free, blocks reparenting and allows manual sibling sorting", async () => {
@@ -561,6 +565,7 @@ describe("Node Graph rearrangement", () => {
       expect(g.nodes.children("").map(({ childPath }) => childPath)).toEqual(["A", "B"]);
       g.mode.click();
       expect(g.mode.getAttribute("aria-pressed")).toBe("true");
+      expect(g.mode.textContent).toBe("Finish rearranging");
       expect(g.drop("B", "A", 50)).toBe("none");
       expect(g.fake.renames).toEqual([]);
       expect(g.drop("B", "A", 15)).toBe("move");
@@ -584,6 +589,30 @@ describe("Node Graph rearrangement", () => {
       await vi.waitFor(() => expect(g.fake.files.get("A/B")).toBe(g.b));
       expect(g.fake.contents.has("A/B/B.md")).toBe(true);
       expect(g.fake.renames).toEqual([{ from: "B", to: "A/B" }]);
+    } finally { await g.view.onClose(); }
+  });
+
+  it("shows the exact validated gap, includes it in the confirmation and clears it on exit", async () => {
+    const g = await graphPlacement();
+    try {
+      const status = () => g.view.contentEl.querySelector<HTMLElement>(".folder-nodes-node-graph-placement-status");
+      expect(status()).toBeNull();
+      g.settings.nodeGraph.allowNodeReparenting = true;
+      g.mode.click();
+      expect(status()?.textContent).toBe(t("nodeGraphRearrangeWithMoveHint"));
+      g.handle("B").dispatchEvent(dragEvent("dragstart"));
+      expect(g.previewDrop("A/X", 85)).toBe("move");
+      expect(status()?.textContent).toBe("Insert before A/Y.");
+      expect(g.card("A/Y").classList.contains("folder-nodes-drop-before")).toBe(true);
+      g.card("A/X").dispatchEvent(dragEvent("drop", 85));
+      expect(document.body.textContent).toContain("Move B to A/B? Insert before A/Y.");
+      expect(g.fake.renames).toEqual([]);
+      expect(status()?.textContent).toBe(t("nodeGraphRearrangeWithMoveHint"));
+      modalButton("Cancel").click();
+      const dimension = [...g.view.contentEl.querySelectorAll<HTMLButtonElement>(".folder-nodes-node-graph-switch-button")]
+        .find((button) => button.textContent === "3D")!;
+      dimension.click();
+      expect(status()).toBeNull();
     } finally { await g.view.onClose(); }
   });
 
