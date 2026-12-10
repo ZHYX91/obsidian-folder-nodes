@@ -156,6 +156,10 @@ type GraphPlacementDrag = {
 };
 type GraphDropZone = "before" | "into" | "after";
 type GraphDropMarker = { readonly element: HTMLElement; readonly zone: GraphDropZone };
+type GraphDropCandidate =
+  | { readonly kind: "blocked"; readonly message: string }
+  | { readonly kind: "ready"; readonly intent: PlacementIntent; readonly marker: HTMLElement; readonly zone: GraphDropZone;
+      readonly changesParent: boolean; readonly parentPath: string };
 
 type GraphDrag = {
   readonly pointerId: number;
@@ -475,8 +479,9 @@ export class FolderNodeGraphView extends ItemView {
 
   private render(): void {
     const retainedToolbar = this.settings().enabled
-      ? this.contentEl.querySelector<HTMLElement>(":scope > .folder-nodes-node-graph-toolbar")
+      ? this.contentEl.querySelector<HTMLElement>(":scope > .folder-nodes-node-graph-controls > .folder-nodes-node-graph-toolbar")
       : null;
+    const retainedControls = retainedToolbar?.parentElement ?? null;
     this.disconnectViewportButtons?.();
     this.disconnectViewportButtons = null;
     this.clearPlacementDrag();
@@ -495,9 +500,9 @@ export class FolderNodeGraphView extends ItemView {
     this.threeDViewport = null;
     this.drag = null;
     this.pointers.clear();
-    if (retainedToolbar === null) this.contentEl.empty();
+    if (retainedControls === null) this.contentEl.empty();
     else for (const child of [...this.contentEl.children]) {
-      if (child !== retainedToolbar) child.remove();
+      if (child !== retainedControls) child.remove();
     }
     this.contentEl.lang = resolvedLanguage();
     this.contentEl.addClass("folder-nodes-node-graph-view");
@@ -544,7 +549,8 @@ export class FolderNodeGraphView extends ItemView {
 
   private updateRearrangeButton(toolbar: HTMLElement, available: boolean): void {
     let button = toolbar.querySelector<HTMLButtonElement>(".folder-nodes-node-graph-rearrange");
-    let status = toolbar.querySelector<HTMLElement>(".folder-nodes-node-graph-placement-status");
+    const group = toolbar.parentElement;
+    let status = group?.querySelector<HTMLElement>(".folder-nodes-node-graph-placement-status") ?? null;
     if (!available) {
       button?.remove();
       status?.remove();
@@ -565,7 +571,7 @@ export class FolderNodeGraphView extends ItemView {
     button.setAttribute("aria-pressed", String(this.rearranging));
     button.toggleClass("is-active", this.rearranging);
     if (this.rearranging && status === null) {
-      status = toolbar.createDiv({ cls: "folder-nodes-node-graph-placement-status", attr: { role: "status" } });
+      status = group?.createDiv({ cls: "folder-nodes-node-graph-placement-status", attr: { role: "status" } }) ?? null;
     }
     if (!this.rearranging) status?.remove();
     this.updatePlacementStatus();
@@ -578,21 +584,21 @@ export class FolderNodeGraphView extends ItemView {
     this.placementModal = null;
   }
 
-  private clearPlacementMarker(): void {
-    if (this.placementMarker === null) return;
-    this.placementMarker.element.removeClass(`folder-nodes-drop-${this.placementMarker.zone}`);
+  private clearPlacementMarker(message?: string): void {
+    if (this.placementMarker !== null) this.placementMarker.element.removeClass(`folder-nodes-drop-${this.placementMarker.zone}`);
     this.placementMarker = null;
-    this.updatePlacementStatus();
+    this.updatePlacementStatus(message);
   }
 
-  private updatePlacementStatus(): void {
+  private updatePlacementStatus(message?: string): void {
     const status = this.contentEl.querySelector<HTMLElement>(".folder-nodes-node-graph-placement-status");
     if (status === null) return;
     const marker = this.placementMarker;
-    const text = marker === null
+    const text = message ?? (marker === null
       ? t(this.settings().allowNodeReparenting ? "nodeGraphRearrangeWithMoveHint" : "nodeGraphRearrangeHint")
-      : this.placementDescription(marker.element, marker.zone);
+      : this.placementDescription(marker.element, marker.zone));
     if (status.textContent !== text) status.setText(text);
+    status.toggleClass("is-error", message !== undefined);
     status.title = text;
   }
 
@@ -638,10 +644,11 @@ export class FolderNodeGraphView extends ItemView {
       event.preventDefault();
       event.stopPropagation();
       const candidate = this.graphPlacementCandidate(drag, node, record.path, event);
-      const ready = candidate !== null && drag.session.continuePreview(candidate.intent);
+      const ready = candidate?.kind === "ready" && drag.session.continuePreview(candidate.intent);
       if (event.dataTransfer != null) event.dataTransfer.dropEffect = ready ? "move" : "none";
-      if (!ready || candidate === null) {
-        this.clearPlacementMarker();
+      if (!ready) {
+        this.clearPlacementMarker(candidate?.kind === "blocked" ? candidate.message
+          : candidate?.kind === "ready" ? t("errorStalePlacement") : undefined);
         return;
       }
       if (this.placementMarker?.element === candidate.marker && this.placementMarker.zone === candidate.zone) return;
@@ -656,9 +663,18 @@ export class FolderNodeGraphView extends ItemView {
       event.preventDefault();
       event.stopPropagation();
       const candidate = this.graphPlacementCandidate(drag, node, record.path, event);
-      const wasPreviewed = this.placementMarker?.element === candidate?.marker && this.placementMarker?.zone === candidate?.zone;
+      const wasPreviewed = candidate?.kind === "ready"
+        && this.placementMarker?.element === candidate.marker && this.placementMarker.zone === candidate.zone;
       this.clearPlacementDrag();
-      if (candidate === null || !wasPreviewed || drag.session.commit(candidate.intent) === null) return;
+      if (candidate?.kind === "blocked") {
+        new Notice(candidate.message);
+        return;
+      }
+      if (candidate === null) return;
+      if (!wasPreviewed || drag.session.commit(candidate.intent) === null) {
+        new Notice(t("errorStalePlacement"));
+        return;
+      }
       const stillAllowed = (): boolean => this.keyScopeActive && this.rearranging
         && this.settings().enabled
         && drag.source.parent === drag.parent
@@ -682,42 +698,40 @@ export class FolderNodeGraphView extends ItemView {
     });
   }
 
-  private graphPlacementCandidate(drag: GraphPlacementDrag, node: HTMLElement, path: string, event: DragEvent): {
-    readonly intent: PlacementIntent;
-    readonly marker: HTMLElement;
-    readonly zone: GraphDropZone;
-    readonly changesParent: boolean;
-    readonly parentPath: string;
-  } | null {
+  private graphPlacementCandidate(drag: GraphPlacementDrag, node: HTMLElement, path: string, event: DragEvent): GraphDropCandidate | null {
     const service = this.options.placement;
-    if (service === undefined || !this.rearranging || drag.source.parent !== drag.parent || path === drag.sourcePath) return null;
+    if (service === undefined || !this.rearranging || path === drag.sourcePath) return null;
+    if (drag.source.parent !== drag.parent) return { kind: "blocked", message: t("errorStalePlacement") };
     const target = service.getFolder(path);
-    if (target === null) return null;
+    if (target === null) return { kind: "blocked", message: t("errorUnknownTarget", { path }) };
     const bounds = node.getBoundingClientRect();
     const ratio = this.settings().layoutDirection === "top-to-bottom"
       ? (event.clientX - bounds.left) / bounds.width
       : (event.clientY - bounds.top) / bounds.height;
     const zone = ratio < 0.25 ? "before" : ratio > 0.75 ? "after" : "into";
     const parent = zone === "into" ? target : target.parent;
-    if (parent === null) return null;
+    if (parent === null) return { kind: "blocked", message: t("errorInvalidDropTarget") };
     const changesParent = parent !== drag.parent;
-    if (changesParent && !this.settings().allowNodeReparenting) return null;
+    if (changesParent && !this.settings().allowNodeReparenting) {
+      return { kind: "blocked", message: t("nodeGraphRearrangeHint") };
+    }
     const parentPath = normalizeVaultPath(parent.path);
     let intent: PlacementIntent;
     if (zone === "into") intent = { kind: "move-into", parentPath };
     else {
-      if (path === "") return null;
       const paths = service.children(parentPath).map(({ childPath }) => childPath).filter((childPath) => childPath !== drag.sourcePath);
-      if (!paths.includes(path)) return null;
+      if (!paths.includes(path)) return { kind: "blocked", message: t("errorInvalidDropTarget") };
       intent = { kind: "insert", gap: (zone === "before" ? gapBefore : gapAfter)(paths, path, parentPath) };
     }
     const preview = service.previewPlacement(drag.sourcePath, intent);
-    if (preview.kind !== "ready" || !this.placementVisible(drag.sourcePath, path, preview.intent, service)) return null;
-    if (preview.intent.kind === "move-into") return { intent: preview.intent, marker: node, zone: "into", changesParent, parentPath };
+    if (preview.kind === "noop") return null;
+    if (preview.kind === "blocked") return { kind: "blocked", message: formatError(new Error(preview.reason)) };
+    if (!this.placementVisible(drag.sourcePath, path, preview.intent, service)) return { kind: "blocked", message: t("errorHiddenGap") };
+    if (preview.intent.kind === "move-into") return { kind: "ready", intent: preview.intent, marker: node, zone: "into", changesParent, parentPath };
     const insertion = insertionMarker(preview.intent.gap);
     const marker = insertion === null ? undefined : this.nodeElements.get(insertion.path);
-    if (insertion === null || marker === undefined) return null;
-    return { intent: preview.intent, marker, zone: insertion.edge, changesParent, parentPath };
+    if (insertion === null || marker === undefined) return { kind: "blocked", message: t("errorHiddenGap") };
+    return { kind: "ready", intent: preview.intent, marker, zone: insertion.edge, changesParent, parentPath };
   }
 
   private placementVisible(sourcePath: string, targetPath: string, intent: PlacementIntent, service: NodeGraphPlacementService): boolean {
@@ -859,6 +873,7 @@ export class FolderNodeGraphView extends ItemView {
       anchor.addEventListener("click", () => {
         const record = this.moveMenuRecord();
         if (record !== undefined) openMoveMenu(anchor, record.path);
+        else new Notice(t("nodeGraphSelectMovableNode"));
       });
       button = anchor;
     }
@@ -1033,14 +1048,14 @@ export class FolderNodeGraphView extends ItemView {
   }
 
   private toolbarSearchResults(): NodeGraphToolbarSearchResults {
-    if (this.searchQuery.trim() === "") return { canNavigate: false, status: "" };
+    if (this.searchQuery.trim() === "") return { canNavigate: false, status: "", announcement: "" };
     const results = this.searchSummary();
-    const count = results.matches.length;
-    return {
-      canNavigate: count > 1,
-      status: count === 0 ? t("nodeGraphNoSearchResults")
-        : t("nodeGraphSearchPosition", { current: this.searchResultIndex(results) + 1, count }),
-    };
+    const index = this.searchResultIndex(results);
+    const match = results.matches[index];
+    const status = match === undefined ? t("nodeGraphNoSearchResults")
+      : t("nodeGraphSearchPosition", { current: index + 1, count: results.matches.length });
+    return { canNavigate: results.matches.length > 1, status,
+      announcement: match === undefined ? status : `${status}. ${match.path || match.label}` };
   }
 
   private previewSearchMatch(path: string | null): void {
@@ -1780,7 +1795,14 @@ export class FolderNodeGraphView extends ItemView {
   }
 
   private applyFocus(scrollIntoView: boolean): void {
-    for (const [path, element] of this.nodeElements) element.toggleClass("is-focused", path === this.focusPath);
+    for (const [path, element] of this.nodeElements) {
+      const selected = path === this.focusPath;
+      if (selected === element.classList.contains("is-focused")) continue;
+      element.toggleClass("is-focused", selected);
+      const body = element.querySelector(".folder-nodes-node-graph-node-body");
+      if (selected) body?.setAttribute("aria-current", "true");
+      else body?.removeAttribute("aria-current");
+    }
     if (!scrollIntoView || this.focusPath === null) return;
     this.nodeElements.get(this.focusPath)?.scrollIntoView({ block: "center", inline: "center" });
   }
@@ -1842,12 +1864,16 @@ export class FolderNodeGraphView extends ItemView {
     const zoomReset = this.contentEl.querySelector<HTMLButtonElement>("[data-node-graph-action='zoom-reset']");
     const zoomIn = this.contentEl.querySelector<HTMLButtonElement>("[data-node-graph-action='zoom-in']");
     const fit = this.contentEl.querySelector<HTMLButtonElement>("[data-node-graph-action='fit']");
-    const bindings = [
+    const bindings = ([
       [zoomOut, () => controls.zoomBy(1 / NODE_GRAPH_ZOOM_STEP)],
       [zoomReset, () => controls.reset()],
       [zoomIn, () => controls.zoomBy(NODE_GRAPH_ZOOM_STEP)],
       [fit, () => controls.fit()],
-    ] as const;
+    ] as const).map(([button, action]) => [button, () => {
+      const before = controls.currentZoom();
+      action();
+      this.announceZoomChange(before, controls.currentZoom());
+    }] as const);
     for (const [button, handler] of bindings) button?.addEventListener("click", handler);
     this.disconnectViewportButtons = () => {
       for (const [button, handler] of bindings) button?.removeEventListener("click", handler);
@@ -1856,34 +1882,33 @@ export class FolderNodeGraphView extends ItemView {
   }
 
   private bindViewportKeyboard(surface: HTMLElement, controls: {
+    readonly currentZoom: () => number;
     readonly fit: () => void;
     readonly zoomBy: (factor: number) => void;
   }): void {
     surface.addEventListener("keydown", (event) => {
       if (event.repeat) return;
-      if (event.key === "+" || event.key === "=") {
-        event.preventDefault();
-        controls.zoomBy(NODE_GRAPH_ZOOM_STEP);
-        return;
-      }
-      if (event.key === "-") {
-        event.preventDefault();
-        controls.zoomBy(1 / NODE_GRAPH_ZOOM_STEP);
-        return;
-      }
-      if (event.key === "0") {
-        event.preventDefault();
-        controls.fit();
-      }
+      if (!["+", "=", "-", "0"].includes(event.key)) return;
+      event.preventDefault();
+      const before = controls.currentZoom();
+      if (event.key === "0") controls.fit();
+      else controls.zoomBy(event.key === "-" ? 1 / NODE_GRAPH_ZOOM_STEP : NODE_GRAPH_ZOOM_STEP);
+      this.announceZoomChange(before, controls.currentZoom());
     });
   }
 
   private updateZoomIndicator(zoom: number): void {
+    this.contentEl.style.setProperty("--folder-nodes-node-graph-outline-scale", String(this.dimension === "2d" ? zoom : 1));
     const button = this.contentEl.querySelector<HTMLButtonElement>("[data-node-graph-action='zoom-reset']");
     if (button === null) return;
     const percent = Math.max(1, Math.round(zoom * 100));
     button.setText(`${percent}%`);
     button.setAttribute("aria-label", zoomLevelLabel(zoom));
+  }
+
+  private announceZoomChange(before: number, after: number): void {
+    if (Math.round(before * 100) === Math.round(after * 100)) return;
+    this.contentEl.querySelector<HTMLElement>(".folder-nodes-node-graph-zoom-announcement")?.setText(zoomLevelLabel(after));
   }
 
   private bindDom2DViewport(

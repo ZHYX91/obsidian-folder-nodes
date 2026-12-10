@@ -1,4 +1,5 @@
 import "../setup/obsidian-dom";
+import { TFile, TFolder } from "obsidian";
 import { Scope } from "../mocks/obsidian";
 import { DEFAULT_NODE_GRAPH_SETTINGS } from "../../src/shared/settings";
 import { FolderNodeGraphView } from "../../src/ui/node-graph-view";
@@ -30,7 +31,7 @@ document.addEventListener("click", (event) => {
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 Object.assign(window, { graphKeyboard: {
   async prepare(kind: string, parent: "handled" | "declined" | "unbound",
-    layout?: { language: InterfaceLanguage; width: number; secondaryWindow?: boolean }) {
+    layout?: { language: InterfaceLanguage; width: number; height?: number; secondaryWindow?: boolean; blockedPlacement?: boolean }) {
     await this.close();
     setLanguage(layout?.language ?? "en");
     const records = new Map<string, NodeGraphIndexRecord>([
@@ -38,14 +39,33 @@ Object.assign(window, { graphKeyboard: {
     ].map(([path, parentPath]) => [path!, { path: path!, label: path || "Vault", parentPath: parentPath ?? null,
       notePath: path ? `${path}/${path.split("/").at(-1)}.md` : null,
       visual: { kind: "fallback", value: "folder", accent: null, inheritedFrom: null } }]));
+    if (layout?.blockedPlacement) {
+      records.set("Target", { path: "Target", label: "Target", parentPath: "", notePath: "Target/Target.md",
+        visual: { kind: "fallback", value: "folder", accent: null, inheritedFrom: null } });
+    }
+    const folders = new Map<string, TFolder>();
+    for (const { path, label, parentPath } of records.values()) {
+      folders.set(path, Object.assign(new TFolder(), { path, name: label, parent: parentPath === null ? null : folders.get(parentPath) ?? null }));
+    }
+    const placement = !layout?.blockedPlacement ? undefined : {
+      children: () => [],
+      getCanonicalFile: () => new TFile(),
+      getFolder: (path: string) => folders.get(path) ?? null,
+      isNodeVisible: (path: string) => folders.has(path),
+      placeNode: () => Promise.reject(new Error("A blocked placement must not write")),
+      previewPlacement: () => ({ kind: "blocked", reason: "A node named Work already exists in Target" } as const),
+    };
     const scope = new Scope();
     if (parent !== "unbound") scope.register(null, null, () => { parentCalls++; return parent === "handled" ? false : undefined; });
     const app = { scope, vault: { getName: () => "Vault" }, workspace: { requestSaveLayout: () => {} } };
-    const settings = { ...structuredClone(DEFAULT_NODE_GRAPH_SETTINGS), largeGraphThreshold: kind.startsWith("dom") ? 500 : 1 };
+    const settings = { ...structuredClone(DEFAULT_NODE_GRAPH_SETTINGS), largeGraphThreshold: kind.startsWith("dom") ? 500 : 1,
+      allowNodeReparenting: placement !== undefined };
     view = new FolderNodeGraphView({ app } as never, { openFolderNode: async (path, newLeaf) => { opens.push({ path, newLeaf: newLeaf === true }); } },
-      { getIndexSnapshot: () => ({ records, links: new Map(), revision: 1 }), getSettings: () => settings, onMoveMenu: () => {}, onNodeMenu: () => {} });
-    view.containerEl.style.cssText = `width:${layout?.width ?? 680}px;height:590px`;
-    view.contentEl.style.height = "590px";
+      { getIndexSnapshot: () => ({ records, links: new Map(), revision: 1 }), getSettings: () => settings,
+        onMoveMenu: () => {}, onNodeMenu: () => {}, ...(placement === undefined ? {} : { placement }) });
+    const height = `${layout?.height ?? 590}px`;
+    view.containerEl.style.cssText = `width:${layout?.width ?? 680}px;height:${height}`;
+    view.contentEl.style.height = height;
     let owner = document;
     if (layout?.secondaryWindow) {
       secondary = document.createElement("iframe");

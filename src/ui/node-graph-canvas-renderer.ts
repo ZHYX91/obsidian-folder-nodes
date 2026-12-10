@@ -1067,10 +1067,12 @@ export class NodeGraphCanvasRenderer {
       this.context.beginPath();
       this.context.arc(point.x, point.y, presentation.radius, 0, Math.PI * 2);
       this.context.fill();
-      if (preview) {
+      if (match) {
         this.context.strokeStyle = this.palette.accent;
+        this.context.lineWidth = preview ? 2 : 1;
+        if (!preview) this.context.setLineDash([2, 2]);
         this.context.beginPath();
-        this.context.arc(point.x, point.y, presentation.radius + 3, 0, Math.PI * 2);
+        this.context.arc(point.x, point.y, presentation.radius + (preview ? 3 : 2), 0, Math.PI * 2);
         this.context.stroke();
       }
       this.context.restore();

@@ -22,12 +22,22 @@
   text-align: center;
 }
 
-.folder-nodes-node-graph-toolbar {
+.folder-nodes-node-graph-controls {
   z-index: 30;
-  display: grid;
+  display: flex;
   flex: 0 0 auto;
+  flex-direction: column;
+  max-block-size: max(45px, 55%);
   background: var(--background-primary);
   border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.folder-nodes-node-graph-toolbar {
+  display: grid;
+  flex: 0 1 auto;
+  min-block-size: 44px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .folder-nodes-node-graph-toolbar-primary,
@@ -219,6 +229,13 @@
   background: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
   border-radius: 7px;
+}
+
+.folder-nodes-node-graph-viewport-controls {
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .folder-nodes-node-graph-viewport-controls > .clickable-icon,
@@ -585,8 +602,8 @@
 .folder-nodes-node-graph-node-body:focus-visible,
 .folder-nodes-node-graph-node-icon-handle:focus-visible,
 .folder-nodes-node-graph-node-expand-handle:focus-visible {
-  outline: 2px solid var(--background-modifier-border-focus);
-  outline-offset: -2px;
+  outline: calc(2px / var(--folder-nodes-node-graph-outline-scale, 1)) solid var(--background-modifier-border-focus);
+  outline-offset: calc(-2px / var(--folder-nodes-node-graph-outline-scale, 1));
 }
 
 .folder-nodes-node-graph-node.is-leaf {
@@ -780,7 +797,9 @@
   flex: 0 0 18px;
 }
 
-.folder-nodes-node-graph-canvas-announcement {
+.folder-nodes-node-graph-canvas-announcement,
+.folder-nodes-node-graph-search-announcement,
+.folder-nodes-node-graph-zoom-announcement {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -833,6 +852,8 @@
   }
 }
 
+.folder-nodes-node-graph-rearrange { min-height: 36px; max-width: 100%; white-space: normal; }
+
 @media (pointer: coarse) {
   .folder-nodes-node-graph-search input[type="search"],
   .folder-nodes-node-graph-links-toggle,
@@ -869,25 +890,26 @@
   }
 }
 
-.folder-nodes-node-graph-rearrange { min-height: 36px; max-width: 100%; white-space: normal; }
-
 .folder-nodes-node-graph-rearrange.is-active {
   background: var(--interactive-accent);
   color: var(--text-on-accent);
 }
 
 .folder-nodes-node-graph-placement-status {
+  flex: 0 1 auto;
+  min-block-size: 0;
   min-width: 0;
+  max-block-size: 3.5em;
   padding: 5px 12px;
-  overflow: hidden;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
   color: var(--text-normal);
   font-size: var(--font-ui-smaller);
-  text-overflow: ellipsis;
-  white-space: nowrap;
   background: var(--background-secondary);
   border-top: 1px solid var(--background-modifier-border);
 }
 
+.folder-nodes-node-graph-placement-status.is-error { color: var(--text-error); }
 .folder-nodes-node-graph-node-body[draggable="true"] { cursor: grab; }
 .folder-nodes-node-graph-view.is-top-to-bottom .folder-nodes-node-graph-node.folder-nodes-drop-before { box-shadow: inset 2px 0 var(--interactive-accent); }
 .folder-nodes-node-graph-view.is-top-to-bottom .folder-nodes-node-graph-node.folder-nodes-drop-after { box-shadow: inset -2px 0 var(--interactive-accent); }
