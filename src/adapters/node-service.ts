@@ -1685,22 +1685,28 @@ export class NodeService {
 
   private async trashCreatedFile(file: TFile, path: string, initialContent: string, assertOwned?: () => void): Promise<void> {
     this.assertEntryIdentity(file, path, TFile);
-    if (await this.app.vault.read(file) !== initialContent) {
-      throw new Error(`Cannot roll back concurrently modified created file: ${path}`);
-    }
-    this.assertEntryIdentity(file, path, TFile);
-    // The last disk read can yield while another pane opens the creation. An
-    // unchanged disk copy does not authorize deletion of its unsaved buffer.
-    // Keep any claimed creation, even if the editor currently matches disk.
-    const claimed = this.app.workspace.getLeavesOfType("markdown").some((leaf) => {
-      const view = leaf.view as typeof leaf.view & { file?: TFile | null };
-      return view.file === file || view.file?.path === path;
+    let modified = false;
+    const modification = this.app.vault.on("modify", (entry) => {
+      if (entry === file) modified = true;
     });
-    if (claimed) throw new FolderNodesError("created_file_open", { path },
-      `Cannot roll back a created file opened in a Markdown pane: ${path}`);
-    assertOwned?.();
-    this.expectEvent("delete", path);
-    await this.app.fileManager.trashFile(file);
+    try {
+      if (await this.app.vault.read(file) !== initialContent || modified) {
+        throw new Error(`Cannot roll back concurrently modified created file: ${path}`);
+      }
+      this.assertEntryIdentity(file, path, TFile);
+      // A pane may claim the creation while the disk read is pending.
+      const claimed = this.app.workspace.getLeavesOfType("markdown").some((leaf) => {
+        const view = leaf.view as typeof leaf.view & { file?: TFile | null };
+        return view.file === file || view.file?.path === path;
+      });
+      if (claimed) throw new FolderNodesError("created_file_open", { path },
+        `Cannot roll back a created file opened in a Markdown pane: ${path}`);
+      assertOwned?.();
+      this.expectEvent("delete", path);
+      await this.app.fileManager.trashFile(file);
+    } finally {
+      this.app.vault.offref(modification);
+    }
   }
 
   private async trashCreatedFolder(folder: TFolder, folderPath: string): Promise<void> {

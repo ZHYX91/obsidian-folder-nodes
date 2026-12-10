@@ -940,6 +940,24 @@ describe("NodeService structural safety", () => {
     expect(fake.trashed).toEqual([]);
   });
 
+  it("keeps a saved edit that arrives while a rollback read returns old bytes", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md");
+    const nodes = service(fake);
+    const note = await nodes.createNode("", "A", { body: "initial body" });
+    const read = fake.app.vault.read.bind(fake.app.vault);
+    fake.app.vault.read = async (file) => {
+      const disk = await read(file);
+      if (file === note) await fake.app.vault.modify(note, "new saved edit");
+      return disk;
+    };
+
+    await expect(nodes.rollbackCreatedNode(note)).rejects.toThrow("concurrently modified created file");
+    expect(fake.contents.get(note.path)).toBe("new saved edit");
+    expect(fake.trashed).toEqual([]);
+    expect(fake.modifyListeners.size).toBe(0);
+  });
+
   it.each([false, true])("removes a ranked creation with its own rank write after unload=%s", async (unload) => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md", "---\nfolder-nodes:\n  - order=manual\n---\n", { "folder-nodes": ["order=manual"] });
