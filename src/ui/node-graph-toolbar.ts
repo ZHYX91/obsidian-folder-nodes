@@ -45,6 +45,7 @@ export interface NodeGraphToolbarModel {
 export interface NodeGraphToolbarSearchResults {
   readonly canNavigate: boolean;
   readonly status: string;
+  readonly announcement: string;
 }
 
 export interface NodeGraphToolbarActions {
@@ -80,7 +81,8 @@ export function renderNodeGraphToolbar(
   labels: NodeGraphToolbarLabels,
   actions: NodeGraphToolbarActions,
 ): HTMLElement {
-  const toolbar = container.createDiv({ cls: "folder-nodes-node-graph-toolbar" });
+  const group = container.createDiv({ cls: "folder-nodes-node-graph-controls" });
+  const toolbar = group.createDiv({ cls: "folder-nodes-node-graph-toolbar" });
   const primary = toolbar.createDiv({ cls: "folder-nodes-node-graph-toolbar-primary" });
   const secondary = toolbar.createDiv({ cls: "folder-nodes-node-graph-toolbar-secondary" });
   primary.createDiv({ cls: "folder-nodes-node-graph-title", text: labels.nodeGraph });
@@ -112,7 +114,8 @@ export function renderNodeGraphToolbar(
   search.clearButtonEl.setAttribute("aria-label", labels.clearSearch);
   search.clearButtonEl.addClass("folder-nodes-node-graph-search-clear");
   setTooltip(search.clearButtonEl, labels.clearSearch);
-  searchHost.createSpan({ cls: "folder-nodes-node-graph-search-status", attr: { role: "status" } });
+  searchHost.createSpan({ cls: "folder-nodes-node-graph-search-status", attr: { "aria-hidden": "true" } });
+  searchHost.createSpan({ cls: "folder-nodes-node-graph-search-announcement", attr: { role: "status", "aria-atomic": "true" } });
   const steps = searchHost.createDiv({ cls: "folder-nodes-node-graph-search-steps" });
   for (const [step, icon] of [[-1, "chevron-up"], [1, "chevron-down"]] as const) {
     const button = steps.createEl("button", {
@@ -209,6 +212,7 @@ export function renderNodeGraphToolbar(
   });
   setIcon(help, "circle-help");
   setTooltip(help, labels.viewportHelp);
+  viewport.createSpan({ cls: "folder-nodes-node-graph-zoom-announcement", attr: { role: "status", "aria-atomic": "true" } });
   return toolbar;
 }
 
@@ -293,6 +297,8 @@ export function updateNodeGraphToolbar(
 export function updateNodeGraphSearchResults(toolbar: HTMLElement, results: NodeGraphToolbarSearchResults): void {
   const status = toolbar.querySelector<HTMLElement>(".folder-nodes-node-graph-search-status");
   if (status !== null && status.textContent !== results.status) status.setText(results.status);
+  const announcement = toolbar.querySelector<HTMLElement>(".folder-nodes-node-graph-search-announcement");
+  if (announcement !== null && announcement.textContent !== results.announcement) announcement.setText(results.announcement);
   const steps = toolbar.querySelector<HTMLElement>(".folder-nodes-node-graph-search-steps");
   if (steps === null) return;
   steps.hidden = results.status === "";

@@ -56,6 +56,8 @@ A single ordinary-file or Album drag binds its original TFile and path plus the 
 
 ## Node Graph
 
+In short panes the toolbar scrolls while the graph keeps a visible canvas. Placement feedback stays below the scrollable controls and explains blocked drops. The selected DOM card exposes its current state. The search announcement identifies the previewed node as well as its position.
+
 On desktop in a 2D card graph, turn on **Rearrange nodes** to drag a complete node. The active mode displays instructions and labels the valid placement under the pointer. Drop on the leading or trailing edge to place the node at an exact sibling position. The destination parent must use **Manual** child order and both adjacent anchors must be visible. **Node Graph → Allow drag-and-drop to change node hierarchy** separately allows changing parents and defaults to off. When enabled, drop in the center of a card to move under it or at an edge to insert under its parent. A confirmation shows the source, destination and sibling placement when applicable, and rechecks the target when confirmed. Use **Finish rearranging** or press Escape from the graph to exit the mode. On every renderer and platform, select a movable node and use **Move node** in the toolbar to open the existing move and sibling-order actions. The current sorting mode and sibling boundaries determine which reorder actions are available. Failed placements use the node service’s rollback. Completed Vault moves are outside editor Undo.
 
 Graph controls keep their visible captions as their accessible names. Tooltips describe the action, including whether a selected node is needed or already in scope.

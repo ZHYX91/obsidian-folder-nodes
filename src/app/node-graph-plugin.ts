@@ -25,9 +25,12 @@ export default class FolderNodesWithNodeGraphPlugin extends FolderNodesPlugin {
         getIndexSnapshot: () => this.nodeGraphIndex.snapshot(this.settings.nodeGraph),
         onMoveMenu: (anchor, path) => {
           const folder = path === "" ? null : this.service.getFolder(path);
-          if (folder !== null && this.service.folderIdentity(path) === "node" && this.service.isNodeVisible(path)) {
-            this.openNodePlacementMenu(anchor, folder);
+          if (folder === null) { new Notice(t("errorUnknownTarget", { path })); return; }
+          if (this.service.folderIdentity(path) !== "node" || !this.service.isNodeVisible(path)) {
+            new Notice(t("nodeGraphSelectMovableNode"));
+            return;
           }
+          this.openNodePlacementMenu(anchor, folder);
         },
         onNodeMenu: (event, path, contribute) => {
           const folder = path === "" ? this.app.vault.getRoot() : this.service.getFolder(path);

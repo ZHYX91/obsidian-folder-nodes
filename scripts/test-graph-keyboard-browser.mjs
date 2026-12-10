@@ -32,6 +32,59 @@ await withBrowserFixture({
     })()`);
     assert.ok(summary.text && summary.insideToolbar && summary.fits, `${language} graph status is clipped: ${JSON.stringify(summary)}`);
   }
+  for (const coarse of [false, true]) {
+    await send("Emulation.setTouchEmulationEnabled", { enabled: coarse, maxTouchPoints: 1 });
+    for (const [width, height] of [[260, 150], [240, 120]]) {
+      await evaluate(`window.graphKeyboard.prepare("dom", "unbound", {language: "en", width: ${width}, height: ${height}, blockedPlacement: true})`);
+      const shortPane = await evaluate(`(() => {
+        const rearrange = document.querySelector(".folder-nodes-node-graph-rearrange");
+        rearrange.click();
+        const toolbar = document.querySelector(".folder-nodes-node-graph-toolbar");
+        const zoomOut = toolbar.querySelector("[data-node-graph-action='zoom-out']");
+        zoomOut.focus();
+        const button = zoomOut.getBoundingClientRect(), bounds = toolbar.getBoundingClientRect();
+        const status = document.querySelector(".folder-nodes-node-graph-placement-status").getBoundingClientRect();
+        const surface = document.querySelector(".folder-nodes-node-graph-scroll").getBoundingClientRect();
+        return { canvas: surface.height, scrolls: toolbar.scrollTop > 0, toolbarFits: toolbar.scrollWidth <= toolbar.clientWidth + 1,
+          moveTarget: rearrange.getBoundingClientRect().height, zoomTarget: button.height,
+          showsZoom: button.top >= bounds.top - 1 && button.bottom <= bounds.bottom + 1,
+          showsStatus: status.height > 0 && status.top >= bounds.bottom - 1 && status.bottom <= surface.top + 1 };
+      })()`);
+      assert.ok(shortPane.canvas >= height * 0.42 && shortPane.scrolls && shortPane.toolbarFits && shortPane.showsZoom && shortPane.showsStatus,
+        `Short graph ${width}×${height} (touch ${coarse}) must retain its map, toolbar and status: ${JSON.stringify(shortPane)}`);
+      if (coarse) assert.ok(shortPane.moveTarget >= 44 && shortPane.zoomTarget >= 44, "Short graph controls retain full-size touch targets");
+    }
+  }
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false, maxTouchPoints: 1 });
+  await evaluate('window.graphKeyboard.prepare("dom", "unbound", {language: "en", width: 320, height: 260, blockedPlacement: true})');
+  const graphFeedback = await evaluate(`(() => {
+    const selected = document.querySelector("[data-node-path='Work'] .folder-nodes-node-graph-node-body");
+    const selection = selected.getAttribute("aria-current");
+    const search = document.querySelector(".folder-nodes-node-graph-search input");
+    search.value = "Work";
+    search.dispatchEvent(new Event("input"));
+    const first = document.querySelector(".folder-nodes-node-graph-search-announcement").textContent;
+    document.querySelector("[data-node-graph-search-step='1']").click();
+    const next = document.querySelector(".folder-nodes-node-graph-search-announcement").textContent;
+    document.querySelector("[data-node-graph-action='zoom-in']").click();
+    const zoom = document.querySelector(".folder-nodes-node-graph-zoom-announcement").textContent;
+    document.querySelector(".folder-nodes-node-graph-rearrange").click();
+    const source = document.querySelector("[data-node-path='Work'] .folder-nodes-node-graph-node-body");
+    const target = document.querySelector("[data-node-path='Target']");
+    const bounds = target.getBoundingClientRect();
+    const dataTransfer = new DataTransfer();
+    source.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }));
+    target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer,
+      clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2 }));
+    const feedback = document.querySelector(".folder-nodes-node-graph-placement-status");
+    return { selection, first, next, zoom, displayedZoom: document.querySelector("[data-node-graph-action='zoom-reset']").textContent,
+      blocked: feedback.classList.contains("is-error"), feedback: feedback.textContent };
+  })()`);
+  assert.equal(graphFeedback.selection, "true");
+  assert.match(graphFeedback.first, /1 of 3\. Work$/);
+  assert.match(graphFeedback.next, /2 of 3\. Work\/A$/);
+  assert.ok(graphFeedback.zoom.includes(graphFeedback.displayedZoom));
+  assert.ok(graphFeedback.blocked && graphFeedback.feedback.includes("A node named Work already exists in Target"));
   await send("Emulation.clearDeviceMetricsOverride");
   await send("Emulation.setDeviceMetricsOverride", { width: 1100, height: 780, deviceScaleFactor: 1, mobile: false });
   for (const width of [240, 360]) {
