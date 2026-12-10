@@ -17,7 +17,7 @@ import { classifyFileIdentity, classifyFolderIdentity, type FileIdentity, type F
 import { analyzeFolderNodesSource, createNodeDocument, patchFolderNodesFrontmatter, type FolderNodesFrontmatterPatch } from "../core/frontmatter";
 import { resolveLeafTarget } from "../core/leaf-target";
 import { scanMigrationAsync, type VaultInventory } from "../core/migration";
-import { compareChildren, materializeManualOrder, naturalOrder, planInsert } from "../core/ordering";
+import { compareChildren, materializeManualOrder, naturalOrder, planInsert, rankForNewChild } from "../core/ordering";
 import { basename, childVaultPath, dirname, isCanonicalNodeNote, isDescendantPath, isSameVaultName, isSameVaultPath, nodeNotePath, normalizeVaultPath, sanitizeNewNodeName, sanitizeNodeName, validateFileName, vaultEntryPath } from "../core/paths";
 import { insertionIndex, isGapVisible, type PlacementIntent, type PlacementPreview } from "../core/placement";
 import {
@@ -48,6 +48,7 @@ interface OrderSourceBinding {
   path: string;
   readonly editor: OpenMarkdownTarget | null;
   readonly field: "order" | "rank";
+  readonly allowMatchingEditors: boolean;
 }
 
 interface CurrentOrderState extends ChildOrderState {
@@ -108,7 +109,7 @@ export class NodeService {
       expectEvent: (kind, path, old, recursive) => this.expectEvent(kind, path, old, recursive),
       readRankSource: (file, path) => this.readCurrentOrderingSource(file, path, "merge"),
       isSameOpenMarkdownTarget: (target, file, path) => this.isSameOpenMarkdownTarget(target, file, path),
-      applyRanks: (patches, undos, sources) => this.applyOrderPatches(patches, null, undos, undefined, sources),
+      applyRanks: (patches, undos, sources) => this.applyOrderPatches(patches, null, undos, sources),
       rollback: (undos, cause) => this.rollback(undos, cause),
     });
   }
@@ -484,7 +485,7 @@ export class NodeService {
           const receipt = await this.patchFolderNodesTransactional(parentNote, { order: mode === "manual" ? "manual" : null }, undos, state.sources.get(parentNote), true);
           if (receipt !== null) state.sources.set(parentNote, receipt.after);
           if (mode === "manual") {
-            await this.applyOrderPatches(materializeManualOrder(naturalOrder(state.children)).patches, null, undos, undefined, state.sources, true);
+            await this.applyOrderPatches(materializeManualOrder(naturalOrder(state.children)).patches, null, undos, state.sources, true);
           }
         }, mode === "manual" ? "always" : "none");
       } catch (error) {
@@ -927,7 +928,7 @@ export class NodeService {
       if (current === undefined) throw new Error(`Ordering source changed: ${sourceNotePath}`);
       const moved: ChildOrderRecord = { basename: folder.name, childPath: sourcePath, order: readOrderingProperties(current, sourceNotePath, "rank", "node").rank };
       const plan = planInsert(siblings, moved, targetIndex ?? siblings.length);
-      await this.applyOrderPatches(plan.patches, folder, undos, undefined, state.sources, true);
+      await this.applyOrderPatches(plan.patches, folder, undos, state.sources, true);
     }
     this.assertEntryIdentity(folder, sourcePath, TFolder);
     this.assertEntryIdentity(sourceNote, sourceNotePath, TFile);
@@ -1019,13 +1020,13 @@ export class NodeService {
     this.assertEntryIdentity(note, notePath, TFile);
     this.assertActive();
     const orderReceipts: FileChangeReceipt[] = [];
-    const rank = await this.appendRankIfManual(normalizedParent, note, undos, orderReceipts);
+    const rank = await this.assignCreatedNodeRank(normalizedParent, note, undos, orderReceipts);
     this.createdNodes.set(note, {
       folder: createdFolder,
       folderPath,
       notePath,
       initialContent,
-      finalContent: rank === null ? initialContent : patchFolderNodesFrontmatter(initialContent, { rank }),
+      finalContent: rank === undefined ? initialContent : patchFolderNodesFrontmatter(initialContent, { rank }),
       orderReceipts,
     });
     return note;
@@ -1119,7 +1120,6 @@ export class NodeService {
     patches: readonly OrderPatch[],
     movedFolder: TFolder | null,
     undos: Undo[],
-    receipts?: FileChangeReceipt[],
     expectedSources?: Map<TFile, string>,
     allowOpen = false,
   ): Promise<void> {
@@ -1132,7 +1132,6 @@ export class NodeService {
       if (expectedSources !== undefined && (note === null || !expectedSources.has(note))) throw new Error(`Merge rank source changed: ${patch.childPath}`);
       const receipt = await this.patchFolderNodesTransactional(note, { rank: patch.nextOrder }, undos, note === null ? undefined : expectedSources?.get(note), allowOpen);
       if (receipt !== null) expectedSources?.set(receipt.file, receipt.after);
-      if (receipt !== null) receipts?.push(receipt);
     }
   }
 
@@ -1140,7 +1139,7 @@ export class NodeService {
     parentPath: string,
     extraNotes: readonly TFile[],
     operation: (state: CurrentOrderState) => Promise<T>,
-    ranks: "manual" | "always" | "none" = "manual",
+    ranks: "manual" | "always" | "none" | "append" = "manual",
   ): Promise<T> {
     const parent = parentPath === "" ? this.app.vault.getRoot() : this.getFolder(parentPath);
     if (parent === null) throw new FolderNodesError("target_folder_unknown", { path: parentPath }, `Unknown target folder: ${parentPath}`);
@@ -1162,16 +1161,17 @@ export class NodeService {
       if (file instanceof TFile && versions.has(file)) versions.set(file, versions.get(file)! + 1);
     });
     try {
+      const allowMatchingEditors = ranks === "append";
       const read = async (file: TFile, field: "order" | "rank") => {
         if (sources.has(file)) return;
         const path = paths.get(file)!;
-        const snapshot = await this.readCurrentOrderingSource(file, path);
+        const snapshot = await this.readCurrentOrderingSource(file, path, allowMatchingEditors ? "append" : "ordering");
         sources.set(file, snapshot.source);
-        bindings.push({ file, path, editor: snapshot.editor, field });
+        bindings.push({ file, path, editor: snapshot.editor, field, allowMatchingEditors });
       };
       if (parentNote !== null) await read(parentNote, "order");
       const mode = parentNote !== null && readOrderingProperties(sources.get(parentNote)!, parentNote.path, "order", "node").order === "manual" ? "manual" : "natural";
-      if (ranks === "always" || ranks === "manual" && mode === "manual") {
+      if (ranks === "always" || ranks !== "none" && mode === "manual") {
         for (const { child, note } of childNotes) {
           if (note === null) throw new Error(`Ordering source changed: ${child.childPath}`);
           await read(note, "rank");
@@ -1193,19 +1193,31 @@ export class NodeService {
   }
 
   private assertOrderBinding(binding: OrderSourceBinding, expected: string): void {
-    this.assertEntryIdentity(binding.file, binding.path, TFile);
-    if (this.getCanonicalFile(dirname(binding.path)) !== binding.file) throw new Error(`Ordering source changed: ${binding.path}`);
-    if (binding.editor === null) this.assertOrderingNoteClosed(binding.path);
+    const { editor, file, path } = binding;
+    this.assertEntryIdentity(file, path, TFile);
+    if (this.getCanonicalFile(dirname(path)) !== file) throw new Error(`Ordering source changed: ${path}`);
+    if (binding.allowMatchingEditors) {
+      const editors = this.findAppendOrderEditors(file, path);
+      if (editor === null ? editors.length !== 0 : !editors.some((current) => sameMarkdownTarget(current, editor))) {
+        throw new Error(`Ordering editor changed: ${path}`);
+      }
+      for (const current of editors) {
+        this.assertOrderSource(binding, current.currentSource(), expected, !sameMarkdownTarget(current, editor));
+      }
+      return;
+    }
+    if (editor === null) this.assertOrderingNoteClosed(path);
     else {
-      if (!this.isSameOpenMarkdownTarget(binding.editor, binding.file, binding.path)) throw new Error(`Ordering editor changed: ${binding.path}`);
-      if (!binding.editor.reading) this.assertOrderSource(binding, binding.editor.currentSource(), expected);
+      if (!this.isSameOpenMarkdownTarget(editor, file, path)) throw new Error(`Ordering editor changed: ${path}`);
+      if (!editor.reading) this.assertOrderSource(binding, editor.currentSource(), expected);
     }
   }
 
-  private assertOrderSource(binding: OrderSourceBinding, current: string, expected: string): void {
+  private assertOrderSource(binding: OrderSourceBinding, current: string, expected: string, peer = false): void {
     if (current === expected) return;
     const { path, field } = binding;
     if (readOrderingProperties(current, path, field, "node")[field] !== readOrderingProperties(expected, path, field, "node")[field]) {
+      if (peer) throw new FolderNodesError("ordering_editor_conflict", { path });
       throw new Error(`Ordering source changed: ${path}`);
     }
   }
@@ -1255,22 +1267,36 @@ export class NodeService {
     return note === null ? null : this.propertiesForNote(note).rank;
   }
 
-  private async appendRankIfManual(
+  private assignCreatedNodeRank(
     parentPath: string,
     note: TFile,
     undos: Undo[],
-    receipts?: FileChangeReceipt[],
-  ): Promise<number | null> {
+    receipts: FileChangeReceipt[],
+  ): Promise<number | null | undefined> {
     return this.withCurrentOrder(parentPath, [note], async (state) => {
-      if (state.mode !== "manual") return null;
+      if (state.mode !== "manual") return undefined;
+      const siblings = state.children.filter(({ childPath }) => childPath !== dirname(note.path));
+      const rank = rankForNewChild(siblings);
+      const source = state.sources.get(note)!;
+      if (readOrderingProperties(source, note.path, "rank", "node").rank === rank) return undefined;
+      const change = await this.patchFolderNodesTransactional(note, { rank }, undos, source, true);
+      if (change === null) return undefined;
+      state.sources.set(note, change.after);
+      receipts.push(change);
+      return rank;
+    }, "append");
+  }
+
+  private async appendRankIfManual(parentPath: string, note: TFile, undos: Undo[]): Promise<void> {
+    await this.withCurrentOrder(parentPath, [note], async (state) => {
+      if (state.mode !== "manual") return;
       const movedPath = normalizeVaultPath(note.parent?.path ?? "");
       const siblings = state.children.filter(({ childPath }) => childPath !== movedPath);
       const moved: ChildOrderRecord = { basename: note.parent?.name ?? note.basename, childPath: movedPath,
         order: readOrderingProperties(state.sources.get(note)!, note.path, "rank", "node").rank };
       const plan = planInsert(siblings, moved, siblings.length);
-      await this.applyOrderPatches(plan.patches, note.parent instanceof TFolder ? note.parent : null, undos, receipts, state.sources, true);
-      return plan.patches.find(({ childPath }) => childPath === movedPath)?.nextOrder ?? null;
-    });
+      await this.applyOrderPatches(plan.patches, note.parent instanceof TFolder ? note.parent : null, undos, state.sources, true);
+    }, "append");
   }
 
   private async migrateUnlocked(
@@ -1479,8 +1505,14 @@ export class NodeService {
     }, before);
   }
 
-  private async readCurrentOrderingSource(file: TFile, path: string, operation: "ordering" | "merge" = "ordering"): Promise<{ source: string; editor: OpenMarkdownTarget | null }> {
+  private async readCurrentOrderingSource(file: TFile, path: string, operation: "ordering" | "merge" | "append"): Promise<{ source: string; editor: OpenMarkdownTarget | null }> {
     this.assertEntryIdentity(file, path, TFile);
+    if (operation === "append") {
+      // Append can read agreement across editors. The eventual rank writes still
+      // have to resolve a single writable target through applyFileChange.
+      const editor = this.findAppendOrderEditors(file, path)[0] ?? null;
+      return { source: editor === null ? await this.app.vault.read(file) : editor.currentSource(), editor };
+    }
     const editor = this.findOpenMarkdownTarget(file, path);
     if (editor !== null && !editor.reading) return { source: editor.currentSource(), editor };
     const assertClosed = operation === "merge" ? () => this.merge.assertMergeNoteClosed(file, path, "target") : () => this.assertOrderingNoteClosed(path);
@@ -1589,7 +1621,7 @@ export class NodeService {
     return { before, after };
   }
 
-  private openMarkdownTargets(path: string): OpenMarkdownTarget[] {
+  private openMarkdownTargets(path: string, purpose: "ordering-read" | "write" = "write"): OpenMarkdownTarget[] {
     return this.app.workspace.getLeavesOfType("markdown").flatMap((leaf) => {
       const view = leaf.view as typeof leaf.view & {
         file?: TFile | null;
@@ -1599,13 +1631,11 @@ export class NodeService {
         getViewData?: () => string;
         setViewData?: (source: string, clear: boolean) => void;
       };
-      if (
-        view.file?.path !== path ||
-        view.editor === undefined ||
-        typeof view.requestSave !== "function"
-      ) return [];
+      if (view.file?.path !== path || view.editor === undefined ||
+        (purpose === "write" && typeof view.requestSave !== "function")) return [];
       const editor = view.editor;
       const reading = view.getMode?.() === "preview";
+      if (purpose === "ordering-read" && reading) return [];
       const currentSource = reading ? view.getViewData?.bind(view) : editor.getValue.bind(editor);
       if (currentSource === undefined) throw new FolderNodesError("source_node_changed");
       return [{
@@ -1619,6 +1649,12 @@ export class NodeService {
         requestSave: () => view.requestSave?.(),
       }];
     });
+  }
+
+  private findAppendOrderEditors(file: TFile, path: string): OpenMarkdownTarget[] {
+    const editors = this.openMarkdownTargets(path, "ordering-read");
+    if (editors.some((editor) => editor.file !== file)) throw new FolderNodesError("source_node_changed");
+    return editors;
   }
 
   private findOpenMarkdownTarget(file: TFile, path: string): OpenMarkdownTarget | null {
@@ -1639,8 +1675,7 @@ export class NodeService {
     path: string,
   ): boolean {
     const current = this.findOpenMarkdownTarget(file, path);
-    return current?.leaf === expected.leaf && current.view === expected.view
-      && current.editor === expected.editor && current.reading === expected.reading;
+    return sameMarkdownTarget(current, expected);
   }
 
   public assertEntryIdentity<T extends TAbstractFile>(
@@ -1703,6 +1738,12 @@ export class NodeService {
       return operation();
     });
   }
+}
+
+function sameMarkdownTarget(current: OpenMarkdownTarget | null, expected: OpenMarkdownTarget | null): boolean {
+  return current === null || expected === null ? current === expected
+    : current.leaf === expected.leaf && current.view === expected.view
+      && current.editor === expected.editor && current.reading === expected.reading;
 }
 
 function throwIfAborted(signal: AbortSignal): void {

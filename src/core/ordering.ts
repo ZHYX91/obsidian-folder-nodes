@@ -21,6 +21,13 @@ export function naturalOrder(children: readonly ChildOrderRecord[]): ChildOrderR
   return [...children].sort(compareNames);
 }
 
+/** Return no rank when creating a child would require renumbering its siblings. */
+export function rankForNewChild(orderedSiblings: readonly ChildOrderRecord[]): number | null {
+  if (!strictlyRanked(orderedSiblings)) return null;
+  const last = orderedSiblings.at(-1)?.order ?? 0;
+  return last === Number.MAX_SAFE_INTEGER ? null : Math.min(last + ORDER_GAP, Number.MAX_SAFE_INTEGER);
+}
+
 /** Encode an already-decided sequence. Never sort it by its obsolete ranks. */
 export function materializeManualOrder(ordered: readonly ChildOrderRecord[]): ReorderPlan {
   assertValidChildren(ordered);

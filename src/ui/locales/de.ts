@@ -405,6 +405,7 @@ export const de: Readonly<Record<TranslationKey, string>> = {
   "errorUnmanagedMerge": "Ein nicht verwalteter Ordner kann nicht als Ordnerknoten zusammengeführt werden.",
   "errorMergeNoteOpen": "Speichern und schließen Sie alle Tabs der Quell- und Zielknotennotizen. Versuchen Sie dann die Zusammenführung erneut im Dateiexplorer: {path}",
   "errorStructuralNoteMultipleEditors": "Die Notiz „{path}“ ist in mehreren Tabs geöffnet. Schließen Sie die zusätzlichen Tabs und versuchen Sie es erneut.",
+  "errorOrderingEditorConflict": "Die Eigenschaften für die Knotenreihenfolge unterscheiden sich zwischen den Tabs der Notiz „{path}“. Gleichen Sie die Eigenschaften ab und versuchen Sie es erneut.",
   "errorSelectionSourceChanged": "Die Quellnotiz hat sich während des Erstellens geändert. Der Vorgang wurde angehalten.",
   "errorSelectionTableChanged": "Die Tabellenstruktur hat sich während des Erstellens geändert. Der Vorgang wurde angehalten.",
   "errorSelectionEditorChanged": "Der Quelleditor hat sich während des Erstellens geändert. Der Vorgang wurde angehalten.",

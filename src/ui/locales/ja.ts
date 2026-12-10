@@ -405,6 +405,7 @@ export const ja: Readonly<Record<TranslationKey, string>> = {
   "errorUnmanagedMerge": "管理対象外のフォルダーはフォルダーノードとして統合できません。",
   "errorMergeNoteOpen": "元と先のノードノートをすべて保存してタブを閉じ、ファイルエクスプローラーから再度統合してください：{path}",
   "errorStructuralNoteMultipleEditors": "ノート「{path}」が複数のタブで開かれています。1 つだけ残して他のタブを閉じ、もう一度お試しください。",
+  "errorOrderingEditorConflict": "ノート「{path}」のタブ間でノードの並び順プロパティが異なります。値を揃えてからもう一度お試しください。",
   "errorSelectionSourceChanged": "作成中に元のノートが変更されたため中止しました。",
   "errorSelectionTableChanged": "作成中にテーブル構造が変わったため中止しました。",
   "errorSelectionEditorChanged": "作成中に元のエディターが変わったため中止しました。",

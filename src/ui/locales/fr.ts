@@ -405,6 +405,7 @@ export const fr: Readonly<Record<TranslationKey, string>> = {
   "errorUnmanagedMerge": "Un dossier non géré ne peut pas être fusionné comme un nœud de dossier.",
   "errorMergeNoteOpen": "Enregistrez et fermez tous les onglets des notes source et cible, puis relancez la fusion depuis l’explorateur : {path}",
   "errorStructuralNoteMultipleEditors": "La note « {path} » est ouverte dans plusieurs onglets. Fermez les onglets en trop, puis réessayez.",
+  "errorOrderingEditorConflict": "Les propriétés d’ordre des nœuds diffèrent entre les onglets de la note « {path} ». Harmonisez-les et réessayez.",
   "errorSelectionSourceChanged": "La note source a changé pendant la création. L’opération a été arrêtée.",
   "errorSelectionTableChanged": "Le tableau a changé pendant la création. L’opération a été arrêtée.",
   "errorSelectionEditorChanged": "L’éditeur source a changé pendant la création. L’opération a été arrêtée.",

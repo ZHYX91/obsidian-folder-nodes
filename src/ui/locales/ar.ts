@@ -405,6 +405,7 @@ export const ar: Readonly<Record<TranslationKey, string>> = {
   "errorUnmanagedMerge": "لا يمكن دمج مجلد غير مُدار باعتباره عقدة Folder Nodes.",
   "errorMergeNoteOpen": "احفظ ملاحظات العقدتين المصدر والهدف وأغلق جميع تبويباتهما، ثم أعد الدمج من مستكشف الملفات: {path}",
   "errorStructuralNoteMultipleEditors": "الملاحظة «{path}» مفتوحة في عدة علامات تبويب. أغلق علامات التبويب الإضافية ثم أعد المحاولة.",
+  "errorOrderingEditorConflict": "تختلف خصائص ترتيب العُقد بين علامات التبويب للملاحظة «{path}». وحِّدها ثم أعد المحاولة.",
   "errorSelectionSourceChanged": "تغيرت الملاحظة المصدر أثناء الإنشاء، لذا أُوقفت العملية.",
   "errorSelectionTableChanged": "تغيرت بنية الجدول أثناء الإنشاء، لذا أُوقفت العملية.",
   "errorSelectionEditorChanged": "تغير المحرر المصدر أثناء الإنشاء، لذا أُوقفت العملية.",

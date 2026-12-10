@@ -33,11 +33,11 @@ type Shell = { commands: Command[]; registerCommands(): void; registerEvents(): 
 type Entry = "command" | "editor-menu";
 const notices = (Notice as unknown as typeof import("../mocks/obsidian").Notice).messages;
 
-function fixture({ confirm = true, table = false, label = "Selected text" } = {}) {
+function fixture({ confirm = true, table = false, label = "Selected text", parentNote = false } = {}) {
   const fake = new FakeObsidian();
   fake.addFolder("Parent");
-  fake.addFile("Parent/Parent.md");
-  const file = fake.addFile("Parent/Source.md");
+  const parent = fake.addFile("Parent/Parent.md");
+  const file = parentNote ? parent : fake.addFile("Parent/Source.md");
   const lines = table ? [`| before | ${label} | after |`, "| --- | --- | --- |"] : label.split("\n");
   let selection = label;
   let from = { line: 0, ch: table ? 11 : 0 };
@@ -66,7 +66,7 @@ function fixture({ confirm = true, table = false, label = "Selected text" } = {}
   };
   const save = vi.fn(async () => undefined);
   let mode: "source" | "preview" = "source";
-  const view = Object.assign(new MarkdownView({} as WorkspaceLeaf), { file, editor, getMode: () => mode, getViewData: getValue, save });
+  const view = Object.assign(new MarkdownView({} as WorkspaceLeaf), { file, editor, getMode: () => mode, getViewData: getValue, save, requestSave: vi.fn() });
   let leaves = [{ view }] as unknown as WorkspaceLeaf[];
   const events = new Map<string, (...args: unknown[]) => void>();
   Object.assign(fake.app.workspace, {
@@ -111,6 +111,12 @@ function fixture({ confirm = true, table = false, label = "Selected text" } = {}
     moveRange: () => { from = { line: 0, ch: from.ch + 1 }; to = { line: 0, ch: to.ch + 1 }; },
     closeEditor: () => { leaves = []; },
     enterReading: () => { mode = "preview"; },
+    openSecondTab: (getValue: () => string) => {
+      const peerEditor = { getValue, replaceRange: vi.fn() };
+      const view = Object.assign(new MarkdownView({} as WorkspaceLeaf), { file, editor: peerEditor, getMode: () => "source", requestSave: vi.fn() });
+      leaves.push({ view } as unknown as WorkspaceLeaf);
+      return peerEditor;
+    },
   };
 }
 
@@ -127,6 +133,19 @@ function nativeTableFixture() {
 
 describe("selection creation through the plugin", () => {
   beforeEach(() => { host.modals.length = 0; notices.length = 0; document.body.replaceChildren(); setLanguage("en"); });
+
+  it("creates from a parent note open in two tabs and replaces text in the initiating tab", async () => {
+    const f = fixture({ parentNote: true });
+    const peer = f.openSecondTab(() => "Other tab's unsaved prose");
+    f.trigger("editor-menu");
+    f.submit();
+
+    await vi.waitFor(() => expect(f.fake.opened).toEqual(["Parent/Selected text/Selected text.md"]));
+    expect(f.fake.contents.get("Parent/Selected text/Selected text.md")).toContain("Selected text");
+    expect(f.editor.getValue()).toBe("[[Selected text|Selected text]]");
+    expect(peer.replaceRange).not.toHaveBeenCalled();
+    expect(notices).toHaveLength(0);
+  });
 
   it("refuses a retained Reading editor before creating the node", async () => {
     const f = fixture();

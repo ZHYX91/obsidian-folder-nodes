@@ -7,6 +7,7 @@ export type FolderNodesErrorCode =
   | "multiple_canonical_notes"
   | "merge_note_open"
   | "node_path_required"
+  | "ordering_editor_conflict"
   | "root_cannot_delete"
   | "root_cannot_hide"
   | "root_cannot_move"

@@ -405,6 +405,7 @@ export const vi: Readonly<Record<TranslationKey, string>> = {
   "errorUnmanagedMerge": "Không thể hợp nhất một thư mục không được quản lý như nút thư mục.",
   "errorMergeNoteOpen": "Lưu và đóng mọi thẻ chứa ghi chú nút nguồn và đích, sau đó thử hợp nhất lại từ trình duyệt tệp: {path}",
   "errorStructuralNoteMultipleEditors": "Ghi chú “{path}” đang mở trong nhiều thẻ. Chỉ giữ lại một thẻ rồi thử lại.",
+  "errorOrderingEditorConflict": "Thuộc tính thứ tự nút khác nhau giữa các thẻ của ghi chú «{path}». Hãy thống nhất các thuộc tính rồi thử lại.",
   "errorSelectionSourceChanged": "Ghi chú nguồn đã thay đổi khi đang tạo; thao tác đã dừng.",
   "errorSelectionTableChanged": "Cấu trúc bảng đã thay đổi khi đang tạo; thao tác đã dừng.",
   "errorSelectionEditorChanged": "Trình soạn thảo nguồn đã thay đổi khi đang tạo; thao tác đã dừng.",

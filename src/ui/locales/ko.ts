@@ -405,6 +405,7 @@ export const ko: Readonly<Record<TranslationKey, string>> = {
   "errorUnmanagedMerge": "관리 제외 폴더는 폴더 노드로 병합할 수 없습니다.",
   "errorMergeNoteOpen": "원본과 대상 노드 노트를 저장하고 모든 탭을 닫은 뒤 파일 탐색기에서 다시 병합하세요: {path}",
   "errorStructuralNoteMultipleEditors": "노트 ‘{path}’가 여러 탭에 열려 있습니다. 한 탭만 남기고 나머지를 닫은 후 다시 시도하세요.",
+  "errorOrderingEditorConflict": "노트 ‘{path}’의 탭마다 노드 정렬 속성이 다릅니다. 속성을 일치시킨 뒤 다시 시도하세요.",
   "errorSelectionSourceChanged": "만드는 동안 원본 노트가 변경되어 중단했습니다.",
   "errorSelectionTableChanged": "만드는 동안 표 구조가 변경되어 중단했습니다.",
   "errorSelectionEditorChanged": "만드는 동안 원본 편집기가 변경되어 중단했습니다.",

@@ -405,6 +405,7 @@ export const zhTW: Readonly<Record<TranslationKey, string>> = {
   "errorUnmanagedMerge": "設為不管理的資料夾不能作為資料夾節點合併。",
   "errorMergeNoteOpen": "請先儲存並關閉來源與目標節點筆記的所有標籤頁，再從檔案列表重試合併：{path}",
   "errorStructuralNoteMultipleEditors": "筆記「{path}」已在多個分頁中開啟。請只保留一個分頁，然後再試一次。",
+  "errorOrderingEditorConflict": "筆記「{path}」在不同分頁的節點排序屬性不一致。請統一排序屬性後重試。",
   "errorSelectionSourceChanged": "建立過程中來源筆記已變化，建立已停止。",
   "errorSelectionTableChanged": "建立過程中表格結構已變化，建立已停止。",
   "errorSelectionEditorChanged": "建立過程中來源編輯器已變化，建立已停止。",

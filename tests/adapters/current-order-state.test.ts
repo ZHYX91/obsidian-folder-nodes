@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { TFile, WorkspaceLeaf } from "obsidian";
 import { NodeService } from "../../src/adapters/node-service";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
 import { FakeObsidian } from "../helpers/fake-obsidian";
@@ -10,6 +11,10 @@ function node(fake: FakeObsidian, path: string, rank?: number) {
   const folder = fake.addFolder(path);
   fake.addFile(`${path}/${folder.name}.md`, rank === undefined ? "body" : content([`rank=${rank}`, "future=keep"], `${folder.name} body`));
   return folder;
+}
+
+function orderTab(file: TFile, getValue: () => string, mode: "source" | "preview" = "source"): WorkspaceLeaf {
+  return { view: { file, editor: { getValue }, getMode: () => mode, getViewData: getValue, requestSave: vi.fn() } } as unknown as WorkspaceLeaf;
 }
 
 describe("Current ordering state at queued operation entry", () => {
@@ -92,6 +97,88 @@ describe("Current ordering state at queued operation entry", () => {
 
     expect(nodes.children("").map(({ childPath }) => childPath)).toEqual(["Zulu", "Alpha", "Beta"]);
     expect(nodes.children("").map(({ order }) => order)).toEqual([1024, 2048, 3072]);
+  });
+
+  it("appends using matching order and ranks in multiple tabs, including an older Reading view", async () => {
+    const fake = new FakeObsidian();
+    const parent = fake.addFile("Vault.md", "saved before switching to manual");
+    node(fake, "Existing", 2048);
+    const existing = fake.requireFile("Existing/Existing.md");
+    const leaves = [
+      orderTab(parent, () => "older reading view", "preview"),
+      orderTab(parent, () => content(["order=manual"], "first unsaved body")),
+      orderTab(parent, () => content(["order=manual"], "second unsaved body")),
+      orderTab(existing, () => content(["rank=4096"], "first sibling body")),
+      orderTab(existing, () => content(["rank=4096"], "second sibling body")),
+    ];
+    fake.app.workspace.getLeavesOfType = () => leaves;
+
+    const created = await service(fake).createNode("", "New child");
+
+    expect(fake.contents.get(created.path)).toContain("rank=5120");
+    expect(fake.contents.get(existing.path)).toContain("rank=2048");
+    expect(fake.contents.get(parent.path)).toBe("saved before switching to manual");
+  });
+
+  it("uses the saved order when the parent is open in two Reading views", async () => {
+    const fake = new FakeObsidian();
+    const parent = fake.addFile("Vault.md", content(["order=manual"]));
+    const leaves = [
+      orderTab(parent, () => "first reading view", "preview"),
+      orderTab(parent, () => "second reading view", "preview"),
+    ];
+    fake.app.workspace.getLeavesOfType = () => leaves;
+
+    const created = await service(fake).createNode("", "New child");
+
+    expect(fake.contents.get(created.path)).toContain("rank=1024");
+  });
+
+  it.each(["initially", "during rank validation"])("rolls back creation when parent tabs disagree %s", async (when) => {
+    const fake = new FakeObsidian();
+    const parent = fake.addFile("Vault.md", content(["order=manual"]));
+    node(fake, "Existing", 2048);
+    let peerSource = when === "initially" ? "natural order" : content(["order=manual"]);
+    const leaves = [orderTab(parent, () => content(["order=manual"])), orderTab(parent, () => peerSource)];
+    fake.app.workspace.getLeavesOfType = () => leaves;
+    const read = fake.app.vault.read.bind(fake.app.vault);
+    fake.app.vault.read = async (file) => {
+      if (file.path === "Existing/Existing.md") peerSource = "natural order";
+      return read(file);
+    };
+    const before = new Map(fake.contents);
+
+    await expect(service(fake).createNode("", "New child")).rejects.toMatchObject({
+      code: "ordering_editor_conflict", values: { path: parent.path },
+    });
+    expect(fake.contents).toEqual(before);
+    expect(fake.files.has("New child")).toBe(false);
+    expect(fake.modifyListeners.size).toBe(0);
+  });
+
+  it.each(["missing", "duplicate", "exhausted"])("creates an unranked child without rewriting siblings when ranks are %s", async (ranks) => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md", content(["order=manual"]));
+    node(fake, "Zulu", 2048);
+    node(fake, "Yankee", ranks === "missing" ? undefined : ranks === "duplicate" ? 2048 : Number.MAX_SAFE_INTEGER);
+    const sibling = fake.requireFile("Yankee/Yankee.md");
+    const leaves = [
+      orderTab(sibling, () => fake.contents.get(sibling.path)!),
+      orderTab(sibling, () => fake.contents.get(sibling.path)!),
+    ];
+    fake.app.workspace.getLeavesOfType = () => leaves;
+    const before = new Map(fake.contents);
+    const process = vi.spyOn(fake.app.vault, "process");
+    const nodes = service(fake);
+
+    const created = await nodes.createNode("", "Alpha", { body: "new content" });
+
+    expect(process).not.toHaveBeenCalled();
+    expect(fake.contents).toEqual(new Map([...before, [created.path, "new content"]]));
+    expect(nodes.children("").map(({ basename, order }) => [basename, order])).toEqual(ranks === "missing"
+      ? [["Zulu", 2048], ["Alpha", null], ["Yankee", null]]
+      : ranks === "duplicate" ? [["Yankee", 2048], ["Zulu", 2048], ["Alpha", null]]
+        : [["Zulu", 2048], ["Yankee", Number.MAX_SAFE_INTEGER], ["Alpha", null]]);
   });
 
   it("resolves the next explicit gap from the preceding placement's written ranks", async () => {

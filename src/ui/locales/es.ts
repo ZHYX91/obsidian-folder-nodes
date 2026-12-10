@@ -405,6 +405,7 @@ export const es: Readonly<Record<TranslationKey, string>> = {
   "errorUnmanagedMerge": "No se puede fusionar una carpeta no administrada como nodo de carpeta.",
   "errorMergeNoteOpen": "Guarda y cierra todas las pestañas de las notas de origen y destino. Vuelve a intentar la fusión desde el explorador: {path}",
   "errorStructuralNoteMultipleEditors": "La nota «{path}» está abierta en varias pestañas. Cierra las pestañas adicionales y vuelve a intentarlo.",
+  "errorOrderingEditorConflict": "Las propiedades de orden de los nodos difieren entre las pestañas de la nota «{path}». Unifícalas y vuelve a intentarlo.",
   "errorSelectionSourceChanged": "La nota de origen cambió durante la creación y se detuvo la operación.",
   "errorSelectionTableChanged": "La tabla cambió durante la creación y se detuvo la operación.",
   "errorSelectionEditorChanged": "El editor de origen cambió durante la creación y se detuvo la operación.",

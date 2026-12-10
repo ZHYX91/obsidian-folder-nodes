@@ -13,7 +13,7 @@ translation_status: source
 
 ## Folder Nodes 属性与排序
 
-Folder Nodes 只拥有一个名为 `folder-nodes` 的扁平 Text List。它只包含非默认 `key=value` token：父 Node Note 上的 `order=manual`、每个直接 Child Node Note 上形如 `rank=1024` 的稀疏正整数，以及隐藏子树根上的 `hidden=true`。token 的规范顺序是 order、rank、hidden，并保留语法有效的未知未来 token。自然名称排序、缺少 rank 和可见状态都不写入；空列表会被删除。自然排序使用规范化名称。手动排序必须由用户在父节点上显式启用。存在安全 rank 空隙时，普通手动 placement 只写移动的 Child；否则先固定目标序列，再对该父节点完整重编号。缺失或重复 rank 的读取仍保持确定，但只有显式排序动作才会修复它们；重命名保留当前有效 rank，手动模式中新建的 Child 默认追加到末尾。
+Folder Nodes 只拥有一个名为 `folder-nodes` 的扁平 Text List。它只包含非默认 `key=value` token：父 Node Note 上的 `order=manual`、每个直接 Child Node Note 上形如 `rank=1024` 的稀疏正整数，以及隐藏子树根上的 `hidden=true`。token 的规范顺序是 order、rank、hidden，并保留语法有效的未知未来 token。自然名称排序、缺少 rank 和可见状态都不写入；空列表会被删除。自然排序使用规范化名称。手动排序必须由用户在父节点上显式启用。存在安全 rank 空隙时，普通手动 placement 只写移动的 Child；否则先固定目标序列，再对该父节点完整重编号。缺失或重复 rank 的读取仍保持确定，但只有显式排序动作才会修复它们；重命名保留当前有效 rank。手动模式下，已有子节点的 rank 唯一且能分配更大的安全 rank 时，新建只为新节点追加 rank。否则新节点加入已排序节点之后的未排序组，按名称显示。
 
 已经公开的 `folderNodeChildrenSort`、`folderNodeSiblingRank`、`folderNodeHidden` 继续兼容读取。“管理”中的显式动作只读扫描所有 Markdown，报告新属性、旧字段、冗余双写、冲突、非规范 Node Note 及无效 icon 声明，再预览精确迁移目标；启动时绝不迁移。提交会重新扫描并核对每个目标指纹，保留无关 frontmatter、正文、BOM、换行符和未知未来 token，完成后验证，失败时按原文精确回滚。新旧值等价时可以规范化；冲突、无效、重复、畸形或预览后已改变的输入全部失败关闭。提交迁移前，用户必须先更新所有设备。
 

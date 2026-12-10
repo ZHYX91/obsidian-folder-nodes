@@ -183,6 +183,7 @@ const zh = {
   errorUnmanagedMerge: "设为不管理的文件夹不能作为文件夹节点合并。",
   errorMergeNoteOpen: "请先保存并关闭来源与目标节点笔记的所有标签页，再从文件列表重试合并：{path}",
   errorStructuralNoteMultipleEditors: "笔记「{path}」已在多个标签页打开。请只保留一个标签页，然后重试。",
+  errorOrderingEditorConflict: "笔记「{path}」在不同标签页的节点排序属性不一致。请统一排序属性后重试。",
   errorSelectionSourceChanged: "创建过程中来源笔记已变化，创建已停止。", errorSelectionTableChanged: "创建过程中表格结构已变化，创建已停止。", errorSelectionEditorChanged: "创建过程中来源编辑器已变化，创建已停止。",
   errorClipboardWindowUnavailable: "此窗口的剪贴板不可用。请重新打开节点内容视图后重试。",
   errorSelectionLinkNotApplied: "无法确认编辑器已将选中内容替换为链接。",
@@ -373,6 +374,7 @@ const en: typeof zh = {
   errorUnmanagedMerge: "An unmanaged folder cannot be merged as a Folder Node.",
   errorMergeNoteOpen: "Save and close all tabs for the source and target node notes, then retry merging from the file explorer: {path}",
   errorStructuralNoteMultipleEditors: "The note “{path}” is open in multiple tabs. Close the extra tabs, then try again.",
+  errorOrderingEditorConflict: "Node ordering properties differ between tabs for “{path}”. Make them consistent and try again.",
   errorSelectionSourceChanged: "The source note changed during creation; creation stopped.", errorSelectionTableChanged: "The table structure changed during creation; creation stopped.", errorSelectionEditorChanged: "The source editor changed during creation; creation stopped.",
   errorClipboardWindowUnavailable: "The clipboard is unavailable in this window. Reopen Node Contents and try again.",
   errorSelectionLinkNotApplied: "Could not verify the link replacement in the editor.",
@@ -445,6 +447,7 @@ export function formatError(error: unknown): string {
       case "unmanaged_merge": return t("errorUnmanagedMerge");
       case "merge_note_open": return t("errorMergeNoteOpen", error.values);
       case "structural_note_multiple_editors": return t("errorStructuralNoteMultipleEditors", error.values);
+      case "ordering_editor_conflict": return t("errorOrderingEditorConflict", error.values);
       case "selection_changed": return t("errorSelectionChanged");
       case "selection_source_changed": return t("errorSelectionSourceChanged");
       case "selection_table_changed": return t("errorSelectionTableChanged");

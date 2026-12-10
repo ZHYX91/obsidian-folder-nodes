@@ -15,14 +15,15 @@ async function thumbnailDigest(bytes) {
 
 module.exports = class FolderNodesAcceptanceProvider extends Plugin {
   onload() {
-    for (const [file, marker, reading] of [
-      ["Plain session.md", "RefusedPlain", true],
-      ["Table session.md", "RefusedTable", true],
-      ["Success session.md", "AcceptedContent", false],
+    for (const [path, marker, reading, duplicate] of [
+      ["WriteSafety/Plain session.md", "RefusedPlain", true],
+      ["WriteSafety/Table session.md", "RefusedTable", true],
+      ["WriteSafety/Success session.md", "AcceptedContent", false],
+      ["CreationOrder/CreationOrder.md", "Alpha", false, true],
     ]) this.addCommand({
       id: `preview-${marker.toLowerCase()}`,
-      name: `Preview ${marker} ${reading ? "then switch to Reading view" : "in editing view"} (disposable Vault only)`,
-      callback: () => this.previewWriteFixture(file, marker, reading).catch((error) => new Notice(String(error))),
+      name: `Preview ${marker} ${duplicate ? "with two editing tabs" : reading ? "then switch to Reading view" : "in editing view"} (disposable Vault only)`,
+      callback: () => this.previewWriteFixture(path, marker, reading, duplicate).catch((error) => new Notice(String(error))),
     });
     this.addCommand({
       id: "prepare-thumbnail-refresh",
@@ -121,11 +122,19 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
     return vault;
   }
 
-  async previewWriteFixture(file, marker, reading) {
+  async previewWriteFixture(path, marker, reading, duplicate) {
     await this.assertThumbnailVault();
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-    if (view?.file?.path !== `WriteSafety/${file}` || view.getMode() !== "source") {
-      throw new Error(`Open WriteSafety/${file} in editing view first`);
+    if (view?.file?.path !== path || view.getMode() !== "source") {
+      throw new Error(`Open ${path} in editing view first`);
+    }
+    if (duplicate) {
+      const peer = this.app.workspace.getLeaf("tab");
+      await peer.openFile(view.file, { state: { mode: "source" } });
+      if (peer.view.file !== view.file || peer.view.getMode() !== "source" || peer.view.editor === view.editor) {
+        throw new Error("Expected two editing tabs for the same note");
+      }
+      this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
     }
     const editor = view.editor;
     const source = editor.getValue();
@@ -144,7 +153,8 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
         throw new Error("The selection preview was not available in Reading view");
       }
     }
-    new Notice(`${marker} is ready to confirm in ${reading ? "Reading" : "editing"} view.`, 8000);
+    new Notice(duplicate ? `${marker} is ready to confirm with two editing tabs.`
+      : `${marker} is ready to confirm in ${reading ? "Reading" : "editing"} view.`, 8000);
   }
 
   async prepareThumbnailRefresh() {

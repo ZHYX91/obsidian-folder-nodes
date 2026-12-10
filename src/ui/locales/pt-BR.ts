@@ -405,6 +405,7 @@ export const ptBR: Readonly<Record<TranslationKey, string>> = {
   "errorUnmanagedMerge": "Uma pasta não gerenciada não pode ser mesclada como nó de pasta.",
   "errorMergeNoteOpen": "Salve e feche todas as abas das notas de origem e destino. Depois, tente mesclar novamente pelo Explorador: {path}",
   "errorStructuralNoteMultipleEditors": "A nota “{path}” está aberta em várias abas. Feche as abas extras e tente novamente.",
+  "errorOrderingEditorConflict": "As propriedades de ordem dos nós diferem entre as abas da nota “{path}”. Iguale as propriedades e tente novamente.",
   "errorSelectionSourceChanged": "A nota de origem mudou durante a criação; a operação foi interrompida.",
   "errorSelectionTableChanged": "A estrutura da tabela mudou durante a criação; a operação foi interrompida.",
   "errorSelectionEditorChanged": "O editor de origem mudou durante a criação; a operação foi interrompida.",

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.14.4 - 2026-12-10
+
+- Allow child-node creation, including creation from selected text, when the parent note is open in multiple tabs and the ordering data agrees.
+- Keep existing sibling ranks when creating a child. When the current ranks cannot accommodate a new rank, show the new child with the unranked siblings in name order.
+
+[Compare 0.14.3 and 0.14.4](https://github.com/ZHYX91/obsidian-folder-nodes/compare/0.14.3...0.14.4)
+
 ## 0.14.3 - 2026-12-07
 
 - Keep selected Album and Files entries when the target note switches to Reading view. Insert links only into a live editing view, and enable insertion again when editing resumes.

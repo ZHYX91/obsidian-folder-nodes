@@ -879,13 +879,15 @@ describe("NodeService structural safety", () => {
     expect(fake.trashed).toEqual([]);
   });
 
-  it.each([false, true])("restores sibling ranks materialized by a compensated manual-order creation after unload=%s", async (unload) => {
+  it.each([false, true])("removes a ranked creation with its own rank write after unload=%s", async (unload) => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md", "---\nfolder-nodes:\n  - order=manual\n---\n", { "folder-nodes": ["order=manual"] });
     fake.addFolder("A");
-    fake.addFile("A/A.md", "A body");
+    const first = "---\nfolder-nodes:\n  - rank=1024\n---\nA body";
+    fake.addFile("A/A.md", first);
     fake.addFolder("B");
-    fake.addFile("B/B.md", "B body");
+    const second = "---\nfolder-nodes:\n  - rank=2048\n---\nB body";
+    fake.addFile("B/B.md", second);
     const nodes = service(fake);
 
     const created = await nodes.createNode("", "C", { body: "selected" });
@@ -896,8 +898,8 @@ describe("NodeService structural safety", () => {
 
     await nodes.rollbackCreatedNode(created);
 
-    expect(fake.contents.get("A/A.md")).toBe("A body");
-    expect(fake.contents.get("B/B.md")).toBe("B body");
+    expect(fake.contents.get("A/A.md")).toBe(first);
+    expect(fake.contents.get("B/B.md")).toBe(second);
     expect(fake.files.has("C")).toBe(false);
   });
 
