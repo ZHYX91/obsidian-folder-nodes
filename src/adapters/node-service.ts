@@ -1041,7 +1041,8 @@ export class NodeService {
       if (stillAllowed?.() === false) throw new Error("Automatic node creation is unavailable while settings are read-only");
       this.expectEvent("create", notePath);
       const note = await this.app.vault.create(notePath, content);
-      undos.push(() => this.trashCreatedFile(note, notePath, content));
+      undos.push(() => this.trashCreatedFile(note, notePath, content,
+        () => { this.createdNodes.assertOwned(note, { folder, folderPath, notePath }); }));
       return { folder, note, content };
     }, "create");
     this.assertEntryIdentity(folder, folderPath, TFolder);

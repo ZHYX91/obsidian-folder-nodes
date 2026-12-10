@@ -60,7 +60,7 @@ export class CreatedNodeRecovery {
     }
   }
 
-  private assertOwned(note: TFile, { folder, folderPath, notePath }: CreatedNodeReceipt): void {
+  public assertOwned(note: TFile, { folder, folderPath, notePath }: Omit<CreatedNodeReceipt, "content">): void {
     this.ports.assertFolder(folder, folderPath);
     this.ports.assertFile(note, notePath);
     if (note.parent !== folder || this.ports.canonicalFile(folderPath) !== note

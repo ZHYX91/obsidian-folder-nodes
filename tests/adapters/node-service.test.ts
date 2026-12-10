@@ -861,6 +861,31 @@ describe("NodeService structural safety", () => {
     expect(fake.trashed).toEqual([]);
   });
 
+  it("preserves the new note when it is moved into a replacement folder before creation finishes", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md", "natural order");
+    const read = fake.app.vault.read.bind(fake.app.vault);
+    let moved: TFile | null = null;
+    fake.app.vault.read = async (file) => {
+      if (file.path === "Vault.md" && fake.files.has("A/A.md") && moved === null) {
+        moved = fake.requireFile("A/A.md");
+        await fake.app.fileManager.renameFile(fake.requireFolder("A"), "Moved");
+        fake.addFolder("A");
+        await fake.app.fileManager.renameFile(moved, "A/A.md");
+        fake.addFile("A/user.md", "external file");
+      }
+      return read(file);
+    };
+
+    await expect(service(fake).createNode("", "A", { body: "selected" })).rejects.toMatchObject({
+      cause: expect.objectContaining({ message: expect.stringContaining("Ordering structure changed") }),
+    });
+    expect(fake.files.get("A/A.md")).toBe(moved);
+    expect(fake.contents.get("A/A.md")).toBe("selected");
+    expect(fake.contents.get("A/user.md")).toBe("external file");
+    expect(fake.trashed).toEqual([]);
+  });
+
   it("does not write a second time when an editor opens the newly ranked note during creation", async () => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md", "---\nfolder-nodes:\n  - order=manual\n---\n");
