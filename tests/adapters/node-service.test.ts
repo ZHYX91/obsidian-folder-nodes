@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { parseYaml } from "obsidian";
+import { parseYaml, type TFile } from "obsidian";
 
 import { NodeService } from "../../src/adapters/node-service";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings";
