@@ -840,6 +840,41 @@ describe("NodeService structural safety", () => {
     expect(fake.files.has("A")).toBe(false);
   });
 
+  it("keeps the creation receipt when only its note was removed", async () => {
+    const fake = new FakeObsidian();
+    const nodes = service(fake);
+    const note = await nodes.createNode("", "A");
+    const folder = note.parent!;
+    const trash = fake.app.fileManager.trashFile.bind(fake.app.fileManager);
+    const dispatch = vi.spyOn(fake.app.fileManager, "trashFile").mockImplementation(async (entry) => {
+      if (entry === note) await trash(entry);
+    });
+
+    await expect(nodes.rollbackCreatedNode(note)).rejects.toThrow("Created artifacts retained at A");
+    expect(fake.files.has("A/A.md")).toBe(false);
+    expect(fake.requireFolder("A")).toBe(folder);
+
+    dispatch.mockImplementation(trash);
+    const userFile = fake.addFile("A/keep.md", "user content");
+    await expect(nodes.rollbackCreatedNode(note)).rejects.toThrow("Cannot roll back non-empty created folder: A");
+    expect(fake.requireFile(userFile.path)).toBe(userFile);
+    fake.remove(userFile.path);
+    await nodes.rollbackCreatedNode(note);
+    expect(fake.trashed).toEqual(["A/A.md", "A"]);
+    expect(dispatch.mock.calls.map(([entry]) => entry)).toEqual([note, folder, folder]);
+  });
+
+  it("keeps the created folder when the host acknowledges trash without removing its note", async () => {
+    const fake = new FakeObsidian();
+    const nodes = service(fake);
+    const note = await nodes.createNode("", "A", { body: "selected" });
+    const trash = vi.spyOn(fake.app.fileManager, "trashFile").mockResolvedValue(undefined);
+
+    await expect(nodes.rollbackCreatedNode(note)).rejects.toThrow("Created artifacts retained at A/A.md, A");
+    expect(trash).toHaveBeenCalledExactlyOnceWith(note);
+    expect(fake.contents.get("A/A.md")).toBe("selected");
+  });
+
   it("checks a created link target after earlier queued structural work has finished", async () => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md");
@@ -1786,6 +1821,66 @@ describe("NodeService structural safety", () => {
     expect(fake.modifyListeners.size).toBe(0);
   });
 
+  it.each(["no-op", "late rejection", "partial removal", "replacement"] as const)("settles a merge after source trash: %s", async (outcome) => {
+    const fake = new FakeObsidian();
+    const source = fake.addFolder("Source");
+    const sourceNote = fake.addFile("Source/Source.md", "source");
+    const asset = fake.addFile("Source/asset.bin", "asset");
+    const target = fake.addFolder("Target");
+    const targetNote = fake.addFile("Target/Target.md", "target");
+    const trash = fake.app.fileManager.trashFile.bind(fake.app.fileManager);
+    vi.spyOn(fake.app.fileManager, "trashFile").mockImplementation(async (entry) => {
+      if (outcome === "no-op") return;
+      await trash(outcome === "partial removal" ? sourceNote : entry);
+      if (outcome === "replacement") {
+        fake.addFolder("Source");
+        fake.addFile("Source/Source.md", "replacement");
+      }
+      throw new Error("source trash failed");
+    });
+
+    const merge = service(fake).mergeNode(source, target);
+    if (outcome === "no-op") {
+      await expect(merge).rejects.toThrow(/Source/u);
+      expect(fake.requireFile("Source/Source.md")).toBe(sourceNote);
+      expect(fake.requireFile("Source/asset.bin")).toBe(asset);
+      expect(fake.contents.get(targetNote.path)).toBe("target");
+    } else {
+      if (outcome === "late rejection") await merge;
+      else await expect(merge).rejects.toThrow(/Source.*Target/u);
+      expect(fake.contents.get("Source/Source.md")).toBe(outcome === "replacement" ? "replacement" : undefined);
+      expect(fake.files.has("Source")).toBe(outcome !== "late rejection");
+      expect(fake.requireFile("Target/asset.bin")).toBe(asset);
+      expect(fake.contents.get(targetNote.path)).toContain("Merged from Source\n\nsource");
+    }
+  });
+
+  it.each(["child rename", "body write"] as const)("compensates a merge when %s takes effect and rejects", async (fault) => {
+    const fake = new FakeObsidian();
+    const source = fake.addFolder("Source");
+    fake.addFile("Source/Source.md", "original source");
+    const asset = fake.addFile("Source/asset.bin", "asset");
+    const target = fake.addFolder("Target");
+    const targetNote = fake.addFile("Target/Target.md", "original target");
+    const rename = fake.app.fileManager.renameFile.bind(fake.app.fileManager);
+    const process = fake.app.vault.process.bind(fake.app.vault);
+    vi.spyOn(fake.app.fileManager, "renameFile").mockImplementation(async (entry, path) => {
+      await rename(entry, path);
+      if (fault === "child rename" && path === "Target/asset.bin") throw new Error("late acknowledgement");
+    });
+    vi.spyOn(fake.app.vault, "process").mockImplementation(async (file, update) => {
+      const updated = await process(file, update);
+      if (fault === "body write" && file === targetNote && updated.includes("Merged from")) throw new Error("late acknowledgement");
+      return updated;
+    });
+
+    await expect(service(fake).mergeNode(source, target)).rejects.toThrow("late acknowledgement");
+    expect(fake.requireFile("Source/asset.bin")).toBe(asset);
+    expect(fake.files.has("Target/asset.bin")).toBe(false);
+    expect(fake.contents.get(targetNote.path)).toBe("original target");
+    expect(fake.trashed).toHaveLength(0);
+  });
+
   it("reports a non-Markdown file occupying a migration target folder path", async () => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md");
@@ -2432,6 +2527,83 @@ describe("NodeService structural safety", () => {
       .rejects.toThrow("rollback was incomplete");
     expect(fake.contents.get("Parent/Child/Child.md")).toBe("# Replacement child");
     expect(fake.files.has("Child")).toBe(false);
+  });
+
+  it.each(["late rename rejection", "discarded inverse rename", "late inverse rejection", "occupied source"] as const)("compensates a placement after %s", async (failure) => {
+    const fake = new FakeObsidian();
+    fake.addFolder("Origin");
+    const source = fake.addFolder("Origin/Node");
+    const note = fake.addFile("Origin/Node/Node.md", "node");
+    fake.addFolder("Target");
+    const targetNote = fake.addFile("Target/Target.md", "target");
+    const rename = fake.app.fileManager.renameFile.bind(fake.app.fileManager);
+    vi.spyOn(fake.app.fileManager, "renameFile").mockImplementation(async (entry, path) => {
+      if (path === "Origin/Node" && failure === "discarded inverse rename") return;
+      await rename(entry, path);
+      if (path === "Origin/Node" && failure === "late inverse rejection") throw new Error("inverse acknowledgement failed");
+      if (path === "Target/Node") {
+        if (failure === "late rename rejection") throw new Error("rename acknowledgement failed");
+        if (failure === "occupied source") {
+          fake.addFolder("Origin/Node");
+          fake.addFile("Origin/Node/Node.md", "replacement");
+          throw new Error("rename acknowledgement failed");
+        }
+        fake.remove(targetNote.path);
+        fake.addFile(targetNote.path, "replacement");
+      }
+    });
+
+    const move = service(fake).moveNode(source, "Target");
+    if (failure === "late rename rejection" || failure === "late inverse rejection") {
+      await expect(move).rejects.toThrow(failure === "late rename rejection" ? "rename acknowledgement failed" : targetNote.path);
+      expect(fake.requireFile("Origin/Node/Node.md")).toBe(note);
+      expect(fake.files.has("Target/Node")).toBe(false);
+    } else {
+      await expect(move).rejects.toThrow("rollback was incomplete");
+      expect(fake.requireFile("Target/Node/Node.md")).toBe(note);
+      if (failure === "occupied source") expect(fake.contents.get("Origin/Node/Node.md")).toBe("replacement");
+    }
+  });
+
+  it.each(["late rank rejection", "discarded rank", "discarded inverse rank", "late inverse rejection"] as const)("verifies placement rank writes after %s", async (failure) => {
+    const fake = new FakeObsidian();
+    fake.addFolder("Origin");
+    const source = fake.addFolder("Origin/Node");
+    const before = "node";
+    const note = fake.addFile("Origin/Node/Node.md", before);
+    fake.addFolder("Target");
+    fake.addFile("Target/Target.md", "---\nfolder-nodes:\n  - order=manual\n---\n");
+    const process = fake.app.vault.process.bind(fake.app.vault);
+    let writes = 0;
+    vi.spyOn(fake.app.vault, "process").mockImplementation(async (file, update) => {
+      if (file === note) {
+        writes += 1;
+        if ((writes === 1 && failure === "discarded rank") || (writes === 2 && failure === "discarded inverse rank")) {
+          return update(fake.contents.get(file.path)!);
+        }
+      }
+      const result = await process(file, update);
+      if (file === note && writes === 1 && failure === "late rank rejection") throw new Error("rank acknowledgement failed");
+      if (file === note && writes === 2 && failure === "late inverse rejection") throw new Error("inverse acknowledgement failed");
+      return result;
+    });
+    if (failure === "discarded inverse rank" || failure === "late inverse rejection") fake.failNext("rename", new Error("rename failed"));
+
+    const move = service(fake).moveNode(source, "Target");
+    if (failure === "discarded inverse rank") {
+      await expect(move).rejects.toThrow("rollback was incomplete");
+      expect(fake.contents.get(note.path)).toContain("rank=1024");
+    } else {
+      const errors = {
+        "late rank rejection": "rank acknowledgement failed",
+        "discarded rank": "Vault did not persist the note update",
+        "late inverse rejection": "rename failed",
+      };
+      await expect(move).rejects.toThrow(errors[failure]);
+      expect(fake.contents.get(note.path)).toBe(before);
+    }
+    expect(fake.requireFile("Origin/Node/Node.md")).toBe(note);
+    expect(fake.files.has("Target/Node")).toBe(false);
   });
 
   it.each(["file", "folder"] as const)("rejects a stale %s deletion after confirmation or while queued", async (kind) => {

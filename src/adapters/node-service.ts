@@ -43,6 +43,7 @@ interface FileChangeReceipt {
   readonly before: string;
   readonly file: TFile;
   readonly path: string;
+  readonly editor: OpenMarkdownTarget | null;
 }
 
 interface ChildOrderState {
@@ -118,7 +119,10 @@ export class NodeService {
       getCanonicalFile: (path) => this.getCanonicalFile(path),
       requireCanonicalNote: (folder) => this.requireCanonicalNote(folder),
       isIgnoredPath: (path) => this.isIgnoredPath(path),
-      expectEvent: (kind, path, old, recursive) => this.expectEvent(kind, path, old, recursive),
+      moveEntry: (entry, from, to, parent, undos) => this.moveEntryWithUndo(entry, from, to, parent, undos),
+      expectSourceTrash: (path) => this.expectEvent("delete", path, null, true),
+      isRemoved: (entry, path) => this.isRemoved(entry, path),
+      writeTarget: (file, path, update, undos) => this.applyTransactionalFileChange(file, path, update, undos, true),
       readRankSource: (file, path) => this.readCurrentOrderingSource(file, path, "merge"),
       isSameOpenMarkdownTarget: (target, file, path) => this.isSameOpenMarkdownTarget(target, file, path),
       applyRanks: (patches, undos, sources) => this.applyOrderPatches(patches, null, undos, sources),
@@ -711,16 +715,12 @@ export class NodeService {
           throwIfAborted(signal);
           const file = this.getFile(change.path);
           if (file === null || !this.isCanonicalFile(file)) throw new Error(`Property migration target changed: ${change.path}`);
-          const result = await this.applyFileChange(file, change.path, (source) => {
+          await this.applyTransactionalFileChange(file, change.path, (source) => {
             if (sourceFingerprint(source) !== change.sourceFingerprint) {
               throw new Error(`Property migration target changed after preview: ${change.path}`);
             }
             return patchFolderNodesFrontmatter(source, { migrateLegacy: true });
-          });
-          if (result.after !== result.before) {
-            const { after, before } = result;
-              undos.push(() => this.restoreFileChange({ after, before, file, path: change.path }));
-          }
+          }, undos);
           onStep?.(index + 1, current.changes.length);
           throwIfAborted(signal);
         }
@@ -954,15 +954,11 @@ export class NodeService {
     recheckPlacement();
     if (oldParentPath === parentPath) return folder;
     this.assertActive();
-    this.expectEvent("rename", nextPath, sourcePath, true);
-    await this.app.fileManager.renameFile(folder, nextPath);
-    undos.push(async () => {
-      this.assertEntryIdentity(folder, nextPath, TFolder);
-      this.expectEvent("rename", sourcePath, nextPath, true);
-      await this.app.fileManager.renameFile(folder, sourcePath);
-    });
-    this.assertEntryIdentity(folder, nextPath, TFolder);
-    if (this.getCanonicalFile(nextPath) === null) throw new Error("Moved node failed structural validation");
+    await this.moveEntryWithUndo(folder, sourcePath, nextPath, state.parent, undos);
+    this.assertEntryIdentity(sourceNote, nextPath + sourceNotePath.slice(sourcePath.length), TFile);
+    if (sourceNote.parent !== folder || this.getCanonicalFile(nextPath) !== sourceNote) {
+      throw new Error(`Moved node failed structural validation: ${nextPath}`);
+    }
     state.expectedChildren.push(folder);
     for (const binding of state.bindings) {
       if (binding.file === sourceNote) binding.path = sourceNote.path;
@@ -1468,6 +1464,47 @@ export class NodeService {
     this.operations.expect(kind, newPath, oldPath, recursive);
   }
 
+  private async moveEntryWithUndo(entry: TAbstractFile, from: string, to: string, targetParent: TFolder, undos: Undo[]): Promise<void> {
+    const vault = this.app.vault;
+    const kind = entry instanceof TFolder ? TFolder : TFile;
+    const sourceParent = entry.parent;
+    this.assertEntryIdentity(entry, from, kind);
+    if (sourceParent === null) throw new Error(`Cannot move a Vault entry without its parent: ${from}`);
+    const isAt = (path: string) => entry.path === path && vault.getAbstractFileByPath(path) === entry;
+    const verify = async (path: string, previous: string, parent: TFolder) => {
+      const [exists, previousExists] = await Promise.all([vault.adapter.exists(path, true), vault.adapter.exists(previous, true)]);
+      const previousEntry = vault.getAbstractFileByPath(previous);
+      this.assertEntryIdentity(parent, dirname(path), TFolder);
+      if (!exists || !isAt(path) || entry.parent !== parent || !parent.children.includes(entry)
+        || previousEntry === entry || (previousExists && previousEntry === null)) {
+        throw new Error(`Vault did not confirm rename from ${previous} to ${path}`);
+      }
+    };
+    this.assertEntryIdentity(targetParent, dirname(to), TFolder);
+    if (vault.getAbstractFileByPath(to) !== null) throw new Error(`Path already exists: ${to}`);
+
+    // FileManager can change the path before rejecting the rest of the rename.
+    undos.push(async () => {
+      if (!isAt(from)) {
+        this.assertEntryIdentity(entry, to, kind);
+        await this.assertAvailable(from);
+        this.assertEntryIdentity(entry, to, kind);
+        this.assertEntryIdentity(sourceParent, dirname(from), TFolder);
+        if (vault.getAbstractFileByPath(from) !== null) throw new Error(`Path already exists: ${from}`);
+        this.expectEvent("rename", from, to, entry instanceof TFolder);
+        try {
+          await this.app.fileManager.renameFile(entry, from);
+        } catch (cause) {
+          if (!isAt(from)) throw cause;
+        }
+      }
+      await verify(from, to, sourceParent);
+    });
+    this.expectEvent("rename", to, from, entry instanceof TFolder);
+    await this.app.fileManager.renameFile(entry, to);
+    await verify(to, from, targetParent);
+  }
+
   private propertiesForNote(file: TFile): ReturnType<typeof resolveFolderNodesProperties> {
     return resolveFolderNodesProperties(this.app.metadataCache.getFileCache(file)?.frontmatter);
   }
@@ -1482,12 +1519,11 @@ export class NodeService {
     this.assertActive();
     if (file === null) throw new Error(`Cannot update missing Node Note: ${FOLDER_NODES_PROPERTY}`);
     const path = file.path;
-    const result = await this.applyFileChange(
+    const receipt = await this.applyTransactionalFileChange(
       file,
       path,
       (current) => {
         if (expectedSource !== undefined) {
-          if (!allowOpen) this.merge.assertMergeNoteClosed(file, path, "target");
           if (current !== expectedSource) {
             if (!allowOpen) throw new Error(`Merge rank source changed: ${path}`);
             // Ordinary metadata edits may retain concurrent prose or unrelated
@@ -1502,23 +1538,40 @@ export class NodeService {
         }
         return patchFolderNodesFrontmatter(current, patch);
       },
+      undos,
+      expectedSource !== undefined && !allowOpen,
     );
-    const { after, before } = result;
-    if (after === before) return null;
-    const receipt = { after, before, file, path };
-    if (expectedSource !== undefined && !allowOpen) this.merge.pushExactMergeUndo(undos, file, path, receipt);
-    else undos.push(() => this.restoreFileChange(receipt));
-    return receipt;
+    return receipt.after === receipt.before ? null : receipt;
   }
 
-  private async restoreFileChange(receipt: FileChangeReceipt): Promise<void> {
-    const { after, before, file, path } = receipt;
+  private applyTransactionalFileChange(
+    file: TFile, path: string, update: (current: string) => string, undos: Undo[], merge = false,
+  ): Promise<FileChangeReceipt> {
+    return this.applyFileChange(file, path, update, {
+      merge,
+      record: (receipt) => undos.push(() => this.restoreFileChange(receipt, merge)),
+    });
+  }
+
+  private async restoreFileChange(receipt: FileChangeReceipt, merge: boolean): Promise<void> {
+    const { after, before, editor, file, path } = receipt;
+    this.assertEntryIdentity(file, path, TFile);
+    if (merge) this.merge.assertMergeNoteClosed(file, path, "target");
+    if (!this.isSameOpenMarkdownTarget(editor, file, path)) throw new FolderNodesError("source_node_changed");
+    if (editor === null || editor.reading) {
+      const source = await this.app.vault.read(file);
+      this.assertEntryIdentity(file, path, TFile);
+      if (merge) this.merge.assertMergeNoteClosed(file, path, "target");
+      if (!this.isSameOpenMarkdownTarget(editor, file, path)) throw new FolderNodesError("source_node_changed");
+      if (source === before) return;
+    }
     await this.applyFileChange(file, path, (current) => {
+      if (current === before) return before;
       if (current !== after) {
         throw new Error(`Cannot safely roll back concurrently modified file: ${path}`);
       }
       return before;
-    }, before);
+    }, { merge, rollback: receipt });
   }
 
   private async readCurrentOrderingSource(file: TFile, path: string, operation: "ordering" | "merge" | "create"): Promise<{ source: string; editor: OpenMarkdownTarget | null }> {
@@ -1560,16 +1613,23 @@ export class NodeService {
     file: TFile,
     path: string,
     update: (current: string) => string,
-    rollbackSource?: string,
-  ): Promise<{ before: string; after: string }> {
-    const compensating = rollbackSource !== undefined;
+    { merge, rollback, record }: {
+      merge: boolean;
+      rollback?: FileChangeReceipt;
+      record?: (receipt: FileChangeReceipt) => void;
+    },
+  ): Promise<FileChangeReceipt> {
+    const compensating = rollback !== undefined;
     if (!compensating) this.assertActive();
     this.assertEntryIdentity(file, path, TFile);
+    if (merge) this.merge.assertMergeNoteClosed(file, path, "target");
     const openTarget = this.findOpenMarkdownTarget(file, path);
+    if (compensating && !sameMarkdownTarget(openTarget, rollback.editor)) throw new FolderNodesError("source_node_changed");
     if (openTarget !== null && !openTarget.reading) {
       const before = openTarget.editor.getValue();
       const after = update(before);
-      if (after === before) return { before, after };
+      const receipt = { before, after, file, path, editor: openTarget };
+      if (after === before) return receipt;
       this.assertEntryIdentity(file, path, TFile);
       if (!this.isSameOpenMarkdownTarget(openTarget, file, path)) {
         throw new Error(`Markdown editor changed before structural metadata update: ${path}`);
@@ -1578,6 +1638,7 @@ export class NodeService {
         throw new Error(`Markdown content changed before structural metadata update: ${path}`);
       }
       if (!compensating) this.assertActive();
+      record?.(receipt);
       openTarget.editor.transaction({
         changes: [{
           from: { line: 0, ch: 0 },
@@ -1585,38 +1646,59 @@ export class NodeService {
           text: after,
         }],
       }, "folder-nodes-structural-metadata");
-      openTarget.requestSave();
       if (openTarget.editor.getValue() !== after) {
         throw new Error(`Markdown editor did not accept structural metadata update: ${path}`);
       }
-      return { before, after };
+      this.assertEntryIdentity(file, path, TFile);
+      if (!this.isSameOpenMarkdownTarget(openTarget, file, path)) {
+        throw new Error(`Markdown editor changed after structural metadata update: ${path}`);
+      }
+      openTarget.requestSave();
+      if (openTarget.editor.getValue() !== after) {
+        throw new Error(`Markdown editor changed while saving structural metadata: ${path}`);
+      }
+      return receipt;
     }
 
     let before: string | undefined;
     let after: string | undefined;
-    const published = await this.app.vault.process(file, (current) => {
-      if (!compensating) this.assertActive();
-      this.assertEntryIdentity(file, path, TFile);
-      if (openTarget !== null) {
-        if (!this.isSameOpenMarkdownTarget(openTarget, file, path)) {
-          throw new FolderNodesError("source_node_changed");
+    let published: string | undefined;
+    let rollbackError: unknown;
+    try {
+      published = await this.app.vault.process(file, (current) => {
+        if (!compensating) this.assertActive();
+        this.assertEntryIdentity(file, path, TFile);
+        if (merge) this.merge.assertMergeNoteClosed(file, path, "target");
+        if (openTarget !== null) {
+          if (!this.isSameOpenMarkdownTarget(openTarget, file, path)) {
+            throw new FolderNodesError("source_node_changed");
+          }
+          const displayed = openTarget.currentSource();
+          // The Reading pane can still show the original snapshot during compensation.
+          if (displayed !== current && displayed !== rollback?.before) {
+            throw new FolderNodesError("source_node_changed");
+          }
+        } else if (this.findOpenMarkdownTarget(file, path) !== null) {
+          throw new Error(`Markdown editor opened before structural metadata update: ${path}`);
         }
-        const displayed = openTarget.currentSource();
-        // During exact compensation the pane may still show the original
-        // source. The update callback must also prove the committed vault bytes.
-        if (displayed !== current && displayed !== rollbackSource) {
-          throw new FolderNodesError("source_node_changed");
-        }
-      } else if (this.findOpenMarkdownTarget(file, path) !== null) {
-        throw new Error(`Markdown editor opened before structural metadata update: ${path}`);
-      }
-      before = current;
-      after = update(current);
-      return after;
-    });
+        before = current;
+        after = update(current);
+        if (before !== after) record?.({ before, after, file, path, editor: openTarget });
+        return after;
+      });
+    } catch (cause) {
+      if (!compensating || before === undefined || after === undefined) throw cause;
+      rollbackError = cause;
+    }
     this.assertEntryIdentity(file, path, TFile);
-    if (before === undefined || after === undefined || published !== after) {
+    if (before === undefined || after === undefined || (!compensating && published !== after)) {
       throw new Error(`Vault did not publish structural metadata update: ${path}`);
+    }
+    if (before !== after || compensating) {
+      const current = await this.app.vault.read(file);
+      this.assertEntryIdentity(file, path, TFile);
+      if (merge) this.merge.assertMergeNoteClosed(file, path, "target");
+      if (current !== after) throw new Error(`Vault did not persist the note update: ${path}`, { cause: rollbackError });
     }
     if (openTarget?.reading && before !== after) {
       try {
@@ -1628,7 +1710,7 @@ export class NodeService {
         // committed write's receipt or prevent an exact rollback.
       }
     }
-    return { before, after };
+    return { before, after, file, path, editor: openTarget };
   }
 
   private openMarkdownTargets(path: string, purpose: "ordering-read" | "write" = "write"): OpenMarkdownTarget[] {
@@ -1680,7 +1762,7 @@ export class NodeService {
   }
 
   private isSameOpenMarkdownTarget(
-    expected: OpenMarkdownTarget,
+    expected: OpenMarkdownTarget | null,
     file: TFile,
     path: string,
   ): boolean {
@@ -1711,7 +1793,7 @@ export class NodeService {
         `Cannot roll back a created file opened in a Markdown pane: ${path}`);
       assertOwned?.();
       this.expectEvent("delete", path);
-      await this.app.fileManager.trashFile(file);
+      await this.trashCreatedEntry(file, path);
     });
   }
 
@@ -1738,7 +1820,24 @@ export class NodeService {
       throw new Error(`Cannot roll back non-empty created folder: ${folderPath}`);
     }
     this.expectEvent("delete", folderPath, null, true);
-    await this.app.fileManager.trashFile(folder);
+    await this.trashCreatedEntry(folder, folderPath);
+  }
+
+  private async trashCreatedEntry(entry: TAbstractFile, path: string): Promise<void> {
+    let failure: unknown = new Error(`Vault did not confirm removal of created entry: ${path}`);
+    try {
+      await this.app.fileManager.trashFile(entry);
+    } catch (cause) {
+      failure = cause;
+    }
+    if (!await this.isRemoved(entry, path)) throw failure;
+  }
+
+  private async isRemoved(entry: TAbstractFile, path: string): Promise<boolean> {
+    const vault = this.app.vault;
+    return !await vault.adapter.exists(path, true)
+      && vault.getAbstractFileByPath(path) === null
+      && vault.getAbstractFileByPath(entry.path) !== entry;
   }
 
   private async rollback(undos: readonly Undo[], cause: unknown): Promise<never> {
