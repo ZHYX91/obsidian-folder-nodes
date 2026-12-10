@@ -30,7 +30,7 @@ When upgrading, replace only those three files. Keep `data.json` to preserve you
 
 On desktop, drag **Node contents** cards to reorder children of the same parent. For a precise position before or after another child, set the parent’s child order to **Manual**. You can move a node to another folder in **File Explorer**. On Android, use the native folder move or the **Move**, **Move up**, and **Move down** menu actions.
 
-On desktop, choose **Rearrange nodes** in a 2D graph to reorder nodes under a parent with manual ordering. To move a node into another folder, enable **Node Graph → Allow drag-and-drop to change node hierarchy** (off by default), drop it in the center of the new parent, and confirm the destination. 3D and large Canvas graphs are for browsing.
+On desktop, choose **Rearrange nodes** in a 2D graph to reorder nodes under a parent with manual ordering. To move a node into another folder, enable **Node Graph → Allow drag-and-drop to change node hierarchy** (off by default), drop it in the center of the new parent, and confirm the destination. In any graph, select a movable node and choose **Move node** for moving and manual reordering.
 
 Obsidian’s native Move and Delete act on the selected file or folder. From a note tab, choose a command labeled **containing node** to act on the whole folder. Renaming either half of a complete node also renames its partner when the pair is unambiguous.
 

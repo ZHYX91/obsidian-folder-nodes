@@ -49,7 +49,8 @@ describe("Node Graph negative architecture contracts", () => {
   });
 
   it("keeps narrow and coarse-pointer controls reachable without desktop-only CSS", () => {
-    expect(graphStyles).toContain("@media (max-width: 480px)");
+    expect(graphStyles).toContain("container: folder-nodes-graph / inline-size");
+    expect(graphStyles).toContain("@container folder-nodes-graph (max-width: 480px)");
     expect(graphStyles).toContain("@media (pointer: coarse)");
     expect(graphStyles).toContain("min-width: 44px");
     expect(graphStyles).toContain("min-height: 44px");

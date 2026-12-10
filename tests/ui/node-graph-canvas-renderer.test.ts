@@ -541,7 +541,7 @@ describe("large Node Graph canvas renderer", () => {
     internals.projectedById.set(point.id, point);
 
     expect(internals.presentationForPoint(point).kind).toBe("dot");
-    renderer.setSearchMatches(records.keys());
+    renderer.setSearchMatches(records.keys(), null);
     expect(internals.presentationForPoint(point).kind).toBe("dot");
     expect(internals.hitTest(103, 100)).toBe("N000");
     expect(internals.hitTest(106, 100)).toBeNull();

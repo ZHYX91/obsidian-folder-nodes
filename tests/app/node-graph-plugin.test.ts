@@ -13,6 +13,7 @@ const doubles = vi.hoisted(() => {
     public readonly commands: Array<Record<string, unknown>> = [];
     public readonly cleanups: Array<() => void> = [];
     public readonly openNodeMenuCalls: Array<{ folderPath: string }> = [];
+    public readonly openNodePlacementMenuCalls: Array<{ folderPath: string }> = [];
     public readonly registeredEvents: unknown[] = [];
     public readonly viewFactories = new Map<string, (leaf: unknown) => unknown>();
     public baseOnloadCalls = 0;
@@ -55,6 +56,9 @@ const doubles = vi.hoisted(() => {
     public async saveSettings(): Promise<void> {}
     public openNodeMenu(_event: unknown, folder: { path: string }): void {
       this.openNodeMenuCalls.push({ folderPath: folder.path });
+    }
+    protected openNodePlacementMenu(_anchor: HTMLElement, folder: { path: string }): void {
+      this.openNodePlacementMenuCalls.push({ folderPath: folder.path });
     }
   }
 
@@ -169,6 +173,10 @@ describe("Node Graph plugin integration", () => {
     expect(second.revision).toBe(first.revision);
     view.options?.onNodeMenu?.(new MouseEvent("contextmenu"), "A" as never);
     expect(plugin.openNodeMenuCalls).toEqual([{ folderPath: "A" }]);
+    const move = view.options?.onMoveMenu;
+    const anchor = document.createElement("button");
+    for (const path of ["", "Missing", "A"]) move?.(anchor, path);
+    expect(plugin.openNodePlacementMenuCalls).toEqual([{ folderPath: "A" }]);
 
     fixture.app.metadataCache.resolvedLinks = { "A/A.md": { "Test Vault.md": 1 } };
     const resolved = fixture.events.find(({ name }) => name === "resolved");
