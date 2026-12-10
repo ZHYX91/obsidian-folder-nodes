@@ -1014,20 +1014,21 @@ export class NodeService {
     await this.assertAvailable(folderPath);
     await this.assertAvailable(notePath);
     const { folder, note, content } = await this.withCurrentOrder(normalizedParent, [], async (state) => {
-      let content = createNodeDocument(options.alias?.trim() || null, options.body ?? "");
-      if (state.mode === "manual") {
-        const rank = rankForNewChild(state.children);
-        if (readOrderingProperties(content, notePath, "rank", "node").rank !== rank) {
-          content = patchFolderNodesFrontmatter(content, { rank });
-        }
-      }
+      const rank = state.mode === "manual" ? rankForNewChild(state.children) : null;
+      const content = createNodeDocument(options.alias ?? null, options.body ?? "", rank);
       this.assertActive();
       if (stillAllowed?.() === false) throw new Error("Automatic node creation is unavailable while settings are read-only");
       this.expectEvent("create", folderPath);
       const folder = await this.app.vault.createFolder(folderPath);
       undos.push(() => this.trashCreatedFolder(folder, folderPath));
       state.expectedChildren.push(folder);
+      await this.assertCurrentOrderState(state);
+      this.assertEntryIdentity(folder, folderPath, TFolder);
+      if (folder.parent !== state.parent || folder.children.length !== 0) {
+        throw new Error(`Created folder changed before writing its note: ${folderPath}`);
+      }
       this.assertActive();
+      if (stillAllowed?.() === false) throw new Error("Automatic node creation is unavailable while settings are read-only");
       this.expectEvent("create", notePath);
       const note = await this.app.vault.create(notePath, content);
       undos.push(() => this.trashCreatedFile(note, notePath, content));

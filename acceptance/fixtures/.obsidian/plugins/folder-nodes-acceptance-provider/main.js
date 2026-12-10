@@ -148,7 +148,7 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
     const start = source.indexOf(marker);
     if (start < 0 || source.indexOf(marker, start + marker.length) >= 0) throw new Error("Expected one acceptance marker");
     editor.setSelection(editor.offsetToPos(start), editor.offsetToPos(start + marker.length));
-    if (peerEditor !== undefined) this.observeSelectionEditors(editor, peerEditor);
+    if (peerEditor !== undefined) this.observeSelectionEditors(view.file, editor, peerEditor);
     if (editor.getSelection() !== marker || !this.app.commands.executeCommandById("folder-nodes:create-from-selection")) {
       throw new Error("Folder Nodes did not open its selection preview");
     }
@@ -165,14 +165,20 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
       : `${marker} is ready to confirm in ${reading ? "Reading" : "editing"} view.`, 8000);
   }
 
-  observeSelectionEditors(source, peer) {
+  observeSelectionEditors(file, source, peer) {
     this.selectionEditorObservation?.restore();
-    const calls = { initiatingEditor: 0, peerEditor: 0 };
+    const calls = { initiatingEditor: 0, peerEditor: 0, bothEditorsOpenAtWrite: false };
+    const workspace = this.app.workspace;
     const watch = (editor, name) => {
       const descriptor = Object.getOwnPropertyDescriptor(editor, "replaceRange");
       const replaceRange = editor.replaceRange;
       const wrapper = function (...args) {
         calls[name] += 1;
+        if (editor === source) {
+          const editors = new Set(workspace.getLeavesOfType("markdown").filter(({ view }) =>
+            view.file === file && view.getMode() === "source").map(({ view }) => view.editor));
+          calls.bothEditorsOpenAtWrite = editors.has(source) && editors.has(peer);
+        }
         return Reflect.apply(replaceRange, this, args);
       };
       editor.replaceRange = wrapper;
@@ -183,7 +189,9 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
       };
     };
     const restoreSource = watch(source, "initiatingEditor");
-    const restorePeer = watch(peer, "peerEditor");
+    let restorePeer;
+    try { restorePeer = watch(peer, "peerEditor"); }
+    catch (error) { restoreSource(); throw error; }
     const restore = () => { restoreSource(); restorePeer(); };
     this.register(restore);
     this.selectionEditorObservation = { calls, restore };
@@ -197,7 +205,7 @@ module.exports = class FolderNodesAcceptanceProvider extends Plugin {
     if (await vault.adapter.exists(path)) throw new Error("An Alpha editor observation already exists");
     observation.restore();
     await vault.adapter.write(path, `${JSON.stringify(observation.calls, null, 2)}\n`);
-    new Notice(`Alpha editor observation. Initiating: ${observation.calls.initiatingEditor}; peer: ${observation.calls.peerEditor}.`, 8000);
+    new Notice(`Alpha editor observation. Initiating: ${observation.calls.initiatingEditor}; peer: ${observation.calls.peerEditor}; both open: ${observation.calls.bothEditorsOpenAtWrite}.`, 8000);
   }
 
   async prepareThumbnailRefresh() {

@@ -160,6 +160,9 @@ describe("source-preserving frontmatter patches", () => {
     expect(createNodeDocument("Selected text", "Selected text")).toBe("---\naliases:\n  - \"Selected text\"\n---\nSelected text");
     expect(createNodeDocument(null, "Body")).toBe("Body");
     expect(createNodeDocument(null, "\n    indented\n")).toBe("\n    indented\n");
+    const body = '---\nfolder-nodes: ["rank=4096"]\n---\nSelected text';
+    expect(createNodeDocument(null, body)).toBe(`---\n---\n${body}`);
+    expect(createNodeDocument(null, body, 1024)).toBe(`---\nfolder-nodes:\n  - rank=1024\n---\n${body}`);
   });
 
   it.each([

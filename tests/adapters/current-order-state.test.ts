@@ -169,6 +169,46 @@ describe("Current ordering state at queued operation entry", () => {
     expect(fake.contents.get(sibling.path)).toBe("body");
   });
 
+  it("does not dispatch the note write if the rank changes during folder creation", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md", content(["order=manual"]));
+    node(fake, "Existing", 1024);
+    const sibling = fake.requireFile("Existing/Existing.md");
+    const createFolder = fake.app.vault.createFolder.bind(fake.app.vault);
+    const write = vi.spyOn(fake.app.vault, "create");
+    fake.app.vault.createFolder = async (path) => {
+      const folder = await createFolder(path);
+      await fake.app.vault.modify(sibling, content(["rank=2048"]));
+      return folder;
+    };
+
+    await expect(service(fake).createNode("", "New child")).rejects.toThrow("Ordering source changed");
+    expect(write).not.toHaveBeenCalled();
+    expect(fake.files.has("New child")).toBe(false);
+    expect(fake.contents.get(sibling.path)).toContain("rank=2048");
+  });
+
+  it("does not dispatch the note write into a replacement folder", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md");
+    const createFolder = fake.app.vault.createFolder.bind(fake.app.vault);
+    const write = vi.spyOn(fake.app.vault, "create");
+    fake.app.vault.createFolder = async (path) => {
+      const folder = await createFolder(path);
+      await fake.app.fileManager.renameFile(folder, "Moved");
+      fake.addFolder(path);
+      return folder;
+    };
+
+    await expect(service(fake).createNode("", "New child")).rejects.toMatchObject({
+      cause: expect.objectContaining({ message: expect.stringContaining("Ordering structure changed") }),
+    });
+    expect(write).not.toHaveBeenCalled();
+    expect(fake.files.has("New child")).toBe(true);
+    expect(fake.files.has("Moved")).toBe(true);
+    expect(fake.trashed).toEqual([]);
+  });
+
   it.each([2048, 3072])("checks a concurrent save of an open sibling with rank %s before committing", async (savedRank) => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md", content(["order=manual"]));

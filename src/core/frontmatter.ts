@@ -103,9 +103,16 @@ export function patchFrontmatterScalar(source: string, key: string, value: strin
   return rebuildSource(parsed, range === undefined ? [] : [range], insertion, rendered);
 }
 
-export function createNodeDocument(alias: string | null, body: string): string {
-  if (alias === null || alias.trim() === "") return body;
-  return `---\naliases:\n  - ${JSON.stringify(alias.trim())}\n---\n${body}`;
+export function createNodeDocument(alias: string | null, body: string, rank: number | null = null): string {
+  const properties: string[] = [];
+  const trimmedAlias = alias?.trim();
+  if (trimmedAlias) properties.push(`aliases:\n  - ${JSON.stringify(trimmedAlias)}\n`);
+  if (rank !== null) properties.push(`${renderFolderNodes([`rank=${rank}`], "\n")}\n`);
+  // A leading divider from a selection belongs to its body, even when
+  // no generated metadata is needed.
+  const firstLine = body.replace(/^\uFEFF/u, "").split(/[\r\n]/u, 1)[0]!;
+  if (properties.length === 0 && !FRONTMATTER_BOUNDARY.test(firstLine)) return body;
+  return `---\n${properties.join("")}---\n${body}`;
 }
 
 function patchParsedSource(parsed: ParsedSource, entries: readonly string[], legacyToRemove: ReadonlySet<string>): string {
