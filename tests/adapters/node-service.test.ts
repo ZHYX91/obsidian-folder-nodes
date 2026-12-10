@@ -922,6 +922,24 @@ describe("NodeService structural safety", () => {
     expect(fake.trashed).toEqual([]);
   });
 
+  it("keeps the created note when its folder receives another file during the rollback read", async () => {
+    const fake = new FakeObsidian();
+    fake.addFile("Vault.md");
+    const nodes = service(fake);
+    const note = await nodes.createNode("", "A", { body: "initial body" });
+    const read = fake.app.vault.read.bind(fake.app.vault);
+    fake.app.vault.read = async (file) => {
+      const disk = await read(file);
+      if (file === note && !fake.files.has("A/external.md")) fake.addFile("A/external.md", "external edit");
+      return disk;
+    };
+
+    await expect(nodes.rollbackCreatedNode(note)).rejects.toThrow("changed created folder");
+    expect(fake.contents.get(note.path)).toBe("initial body");
+    expect(fake.contents.get("A/external.md")).toBe("external edit");
+    expect(fake.trashed).toEqual([]);
+  });
+
   it.each([false, true])("removes a ranked creation with its own rank write after unload=%s", async (unload) => {
     const fake = new FakeObsidian();
     fake.addFile("Vault.md", "---\nfolder-nodes:\n  - order=manual\n---\n", { "folder-nodes": ["order=manual"] });

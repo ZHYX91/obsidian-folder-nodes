@@ -94,7 +94,7 @@ export class NodeService {
     assertFolder: (folder, path) => this.assertEntryIdentity(folder, path, TFolder),
     canonicalFile: (path) => this.getCanonicalFile(path),
     currentEntry: (path) => this.app.vault.getAbstractFileByPath(path),
-    trashFile: (file, path, content) => this.trashCreatedFile(file, path, content),
+    trashFile: (file, path, content, assertOwned) => this.trashCreatedFile(file, path, content, assertOwned),
     trashFolder: (folder, path) => this.trashCreatedFolder(folder, path),
   });
 
@@ -1683,7 +1683,7 @@ export class NodeService {
     }
   }
 
-  private async trashCreatedFile(file: TFile, path: string, initialContent: string): Promise<void> {
+  private async trashCreatedFile(file: TFile, path: string, initialContent: string, assertOwned?: () => void): Promise<void> {
     this.assertEntryIdentity(file, path, TFile);
     if (await this.app.vault.read(file) !== initialContent) {
       throw new Error(`Cannot roll back concurrently modified created file: ${path}`);
@@ -1698,6 +1698,7 @@ export class NodeService {
     });
     if (claimed) throw new FolderNodesError("created_file_open", { path },
       `Cannot roll back a created file opened in a Markdown pane: ${path}`);
+    assertOwned?.();
     this.expectEvent("delete", path);
     await this.app.fileManager.trashFile(file);
   }

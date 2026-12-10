@@ -13,7 +13,7 @@ interface RecoveryPorts {
   assertFolder(folder: TFolder, path: string): void;
   canonicalFile(path: string): TFile | null;
   currentEntry(path: string): unknown;
-  trashFile(file: TFile, path: string, initialContent: string): Promise<void>;
+  trashFile(file: TFile, path: string, content: string, assertOwned: () => void): Promise<void>;
   trashFolder(folder: TFolder, path: string): Promise<void>;
 }
 
@@ -31,14 +31,17 @@ export class CreatedNodeRecovery {
     const receipt = this.receipts.get(note);
     if (receipt === undefined) throw new Error("Cannot safely roll back a node without its creation receipt");
     const { folder, folderPath, notePath, content } = receipt;
-    try {
+    const assertOwned = (): void => {
       this.ports.assertFolder(folder, folderPath);
       this.ports.assertFile(note, notePath);
       if (note.parent !== folder || this.ports.canonicalFile(folderPath) !== note
         || folder.children.length !== 1 || folder.children[0] !== note) {
         throw new Error(`Cannot safely roll back changed created folder: ${folderPath}`);
       }
-      await this.ports.trashFile(note, notePath, content);
+    };
+    try {
+      assertOwned();
+      await this.ports.trashFile(note, notePath, content, assertOwned);
       await this.ports.trashFolder(folder, folderPath);
       this.receipts.delete(note);
     } catch (cause) {
