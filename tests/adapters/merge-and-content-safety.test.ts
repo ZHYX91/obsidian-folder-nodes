@@ -118,10 +118,15 @@ describe("Merge destination and transaction order safety", () => {
     node(fake, "Target/Existing", "", ["rank=1024"]);
     const existing = fake.requireFile("Target/Existing/Existing.md");
     const read = fake.app.vault.read.bind(fake.app.vault);
-    let reads = 0;
+    let existingReadAfterAppend = false;
+    let changed = false;
     fake.app.vault.read = async (file) => {
       const contents = await read(file);
-      if (file.path === "Target/Incoming/Incoming.md" && ++reads === 2) {
+      if (file === existing && fake.contents.get("Target/Target.md")?.includes("Merged from Source")) {
+        existingReadAfterAppend = true;
+      }
+      if (file.path === "Target/Incoming/Incoming.md" && existingReadAfterAppend && !changed) {
+        changed = true;
         await fake.app.vault.modify(existing, '---\nfolder-nodes: ["rank=9999"]\n---\nexternal edit');
       }
       return contents;

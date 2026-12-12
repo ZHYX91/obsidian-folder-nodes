@@ -6,6 +6,7 @@ interface CreatedNodeReceipt {
   readonly folderPath: string;
   readonly notePath: string;
   readonly content: string;
+  noteRemoved?: boolean;
 }
 
 interface RecoveryPorts {
@@ -45,8 +46,11 @@ export class CreatedNodeRecovery {
     const { folder, folderPath, notePath, content } = receipt;
     const assertOwned = (): void => { this.assertOwned(note, receipt); };
     try {
-      assertOwned();
-      await this.ports.trashFile(note, notePath, content, assertOwned);
+      if (receipt.noteRemoved !== true) {
+        assertOwned();
+        await this.ports.trashFile(note, notePath, content, assertOwned);
+        receipt.noteRemoved = true;
+      }
       await this.ports.trashFolder(folder, folderPath);
       this.receipts.delete(note);
     } catch (cause) {

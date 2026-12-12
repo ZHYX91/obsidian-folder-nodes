@@ -9,7 +9,6 @@ import {
   assertMergePropertyLinks, deepEqual, mergeFrontmatterProperties,
   readMergeDocument, readOrderingProperties, STRUCTURAL_PROPERTIES,
 } from "./node-merge-frontmatter";
-import type { VaultEventKind } from "./vault-operation-coordinator";
 
 type Undo = () => Promise<void>;
 
@@ -40,7 +39,10 @@ interface MergeHost {
   getCanonicalFile(path: string): TFile | null;
   requireCanonicalNote(folder: TFolder): TFile;
   isIgnoredPath(path: string): boolean;
-  expectEvent(kind: VaultEventKind, newPath: string, oldPath: string | null, recursive: boolean): void;
+  moveEntry(entry: TAbstractFile, from: string, to: string, parent: TFolder, undos: Undo[]): Promise<void>;
+  expectSourceTrash(path: string): void;
+  isRemoved(entry: TAbstractFile, path: string): Promise<boolean>;
+  writeTarget(file: TFile, path: string, update: (current: string) => string, undos: Undo[]): Promise<{ after: string }>;
   readRankSource(file: TFile, path: string): Promise<{ source: string; editor: OpenMarkdownTarget | null }>;
   isSameOpenMarkdownTarget(target: OpenMarkdownTarget, file: TFile, path: string): boolean;
   applyRanks(patches: readonly OrderPatch[], undos: Undo[], sources: Map<TFile, string>): Promise<void>;
@@ -143,6 +145,7 @@ export class NodeMerge {
     inventory.assertUnchanged("from");
     for (const check of mergeLinkChecks) check("before");
     const undos: Undo[] = [];
+    let canRollback = true;
     let latestTarget = targetSnapshot;
     try {
       for (const snapshot of movable) {
@@ -152,17 +155,7 @@ export class NodeMerge {
         if (entry.name !== name || entry.parent !== parent || parent !== source) {
           throw new Error(`source child changed during merge: ${sourceEntryPath}`);
         }
-        this.host.expectEvent("rename", destination, sourceEntryPath, entry instanceof TFolder);
-        await this.app.fileManager.renameFile(entry, destination);
-        undos.push(async () => {
-          this.host.assertEntryIdentity(
-            entry,
-            destination,
-            entry instanceof TFolder ? TFolder : TFile,
-          );
-          this.host.expectEvent("rename", sourceEntryPath, destination, entry instanceof TFolder);
-          await this.app.fileManager.renameFile(entry, sourceEntryPath);
-        });
+        await this.host.moveEntry(entry, sourceEntryPath, destination, target, undos);
       }
 
       if (mergeOrder !== null) await this.host.applyRanks(mergeOrder.patches, undos, rankSources);
@@ -173,39 +166,35 @@ export class NodeMerge {
       this.host.assertEntryIdentity(target, targetPath, TFolder);
 
       if (targetWithProperties !== latestTarget) {
-        const receipt = await this.applyClosedMergeFileChange(
+        const receipt = await this.host.writeTarget(
           targetNote,
           targetNotePath,
-          "target",
           (current) => {
             if (current !== latestTarget) {
               throw new Error(`target Node Note changed during merge: ${targetNotePath}`);
             }
             return targetWithProperties;
           },
+          undos,
         );
-        this.pushExactMergeUndo(undos, targetNote, targetNotePath, receipt);
         latestTarget = receipt.after;
-        await this.assertClosedMergeNoteSnapshot(targetNote, targetNotePath, "target", latestTarget);
       }
 
       if (append !== null) {
         const expectedBefore = latestTarget;
         const appended = expectedBefore + append.suffix;
-        const receipt = await this.applyClosedMergeFileChange(
+        const receipt = await this.host.writeTarget(
           targetNote,
           targetNotePath,
-          "target",
           (current) => {
             if (current !== expectedBefore) {
               throw new Error(`target Node Note changed during merge: ${targetNotePath}`);
             }
             return appended;
           },
+          undos,
         );
-        this.pushExactMergeUndo(undos, targetNote, targetNotePath, receipt);
         latestTarget = receipt.after;
-        await this.assertClosedMergeNoteSnapshot(targetNote, targetNotePath, "target", latestTarget);
       }
 
       // Observe all checked notes across the final asynchronous reads. Finish
@@ -258,12 +247,51 @@ export class NodeMerge {
           throw new Error("Merge rank save changed after final validation");
         }
         if (notesChanged) throw new Error("Node Note changed during final merge validation");
-        this.host.expectEvent("delete", sourcePath, null, true);
-        await this.app.fileManager.trashFile(source);
+        this.host.expectSourceTrash(sourcePath);
+        canRollback = false;
+        let trashFailure: { cause: unknown } | undefined;
+        try {
+          await this.app.fileManager.trashFile(source);
+        } catch (cause) {
+          trashFailure = { cause };
+        }
+        try {
+          const vault = this.app.vault;
+          const [folderRemoved, noteRemoved] = await Promise.all([
+            this.host.isRemoved(source, sourcePath), this.host.isRemoved(sourceNote, sourceNotePath),
+          ]);
+          if (folderRemoved && noteRemoved) {
+            // Once the source is gone, its transferred content is needed even if trash rejected.
+            await this.assertClosedMergeNoteSnapshot(targetNote, targetNotePath, "target", latestTarget);
+            if (vault.getAbstractFileByPath(sourcePath) !== null || vault.getAbstractFileByPath(sourceNotePath) !== null
+              || vault.getAbstractFileByPath(source.path) === source || vault.getAbstractFileByPath(sourceNote.path) === sourceNote) {
+              throw new Error(`Merge source changed after trash: ${sourcePath}`);
+            }
+            const remainingTargetChildren = initialTargetChildren.filter((entry) => entry !== source);
+            this.assertMergeStructure(target, targetPath, [...remainingTargetChildren, ...movable.map(({ entry }) => entry)]);
+            inventory.assertUnchanged("to");
+            return;
+          }
+          if (!await vault.adapter.exists(sourcePath, true) || !await vault.adapter.exists(sourceNotePath, true)) {
+            throw new Error(`Merge source is missing a folder or Node Note: ${sourcePath}`);
+          }
+          // Erase the tentative target changes only when the exact source still exists.
+          await this.assertClosedMergeNoteSnapshot(sourceNote, sourceNotePath, "source", sourceSnapshot);
+          this.assertMergeStructure(source, sourcePath, [sourceNote]);
+          if (notesChanged) throw new Error("Node Note changed while checking merge trash");
+          canRollback = true;
+        } catch (cause) {
+          const message = `Merge could not verify source trash at ${sourcePath}. Check the transferred content at ${targetNotePath}.`;
+          const details = [new Error(message), ...(trashFailure === undefined ? [] : [trashFailure.cause]), cause];
+          throw new AggregateError(details, message, { cause });
+        }
+        if (trashFailure !== undefined) throw trashFailure.cause;
+        throw new Error(`Vault did not remove the merge source: ${sourcePath}`);
       } finally {
         this.app.vault.offref(modification);
       }
     } catch (error) {
+      if (!canRollback) throw error;
       await this.host.rollback(undos, error);
     }
   }
@@ -395,48 +423,5 @@ export class NodeMerge {
     ) {
       throw new Error(`source structure changed during merge: ${sourcePath}`);
     }
-  }
-
-  private async applyClosedMergeFileChange(
-    file: TFile,
-    path: string,
-    role: "source" | "target",
-    update: (current: string) => string,
-    rollback = false,
-  ): Promise<{ before: string; after: string }> {
-    if (!rollback) this.host.assertActive();
-    this.host.assertEntryIdentity(file, path, TFile);
-    this.assertMergeNoteClosed(file, path, role);
-    let before: string | undefined;
-    let after: string | undefined;
-    const published = await this.app.vault.process(file, (current) => {
-      if (!rollback) this.host.assertActive();
-      this.host.assertEntryIdentity(file, path, TFile);
-      this.assertMergeNoteClosed(file, path, role);
-      before = current;
-      after = update(current);
-      return after;
-    });
-    if (before === undefined || after === undefined || published !== after) {
-      throw new Error(`Vault did not publish merge update: ${path}`);
-    }
-    return { before, after };
-  }
-
-  public pushExactMergeUndo(
-    undos: Undo[],
-    file: TFile,
-    path: string,
-    receipt: { before: string; after: string },
-  ): void {
-    if (receipt.before === receipt.after) return;
-    undos.push(async () => {
-      await this.applyClosedMergeFileChange(file, path, "target", (current) => {
-        if (current !== receipt.after) {
-          throw new Error(`Cannot safely roll back concurrently modified file: ${path}`);
-        }
-        return receipt.before;
-      }, true);
-    });
   }
 }
