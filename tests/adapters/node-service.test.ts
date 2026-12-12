@@ -2396,6 +2396,46 @@ describe("NodeService structural safety", () => {
     expect(requestSave).toHaveBeenCalledOnce();
   });
 
+  it.each(["transaction rejects after applying", "save rejects", "transaction is a no-op", "concurrent editor change"] as const)(
+    "retains the editor recovery receipt when %s", async (fault) => {
+      const fake = new FakeObsidian();
+      fake.addFolder("Parent");
+      const saved = "# Saved body";
+      const unsaved = "# Unsaved body";
+      const note = fake.addFile("Parent/Parent.md", saved);
+      const open = markdownEditorLeaf(note, unsaved);
+      fake.app.workspace.getLeavesOfType = () => [open.leaf] as never;
+      const process = vi.spyOn(fake.app.vault, "process");
+      const transaction = open.leaf.view.editor.transaction;
+      const apply = transaction.getMockImplementation()!;
+      if (fault === "save rejects") {
+        open.requestSave.mockImplementationOnce(() => { throw new Error("save acknowledgement failed"); });
+      } else {
+        transaction.mockImplementationOnce((change) => {
+          if (fault === "transaction is a no-op") return;
+          apply(change);
+          if (fault === "concurrent editor change") open.setValue("# A later user edit");
+          throw new Error("transaction acknowledgement failed");
+        });
+      }
+
+      const change = service(fake).setChildOrderMode("Parent", "manual");
+      if (fault === "concurrent editor change") {
+        await expect(change).rejects.toThrow("rollback was incomplete");
+        expect(open.value()).toBe("# A later user edit");
+        expect(transaction).toHaveBeenCalledOnce();
+      } else {
+        await expect(change).rejects.toThrow(fault === "transaction is a no-op"
+          ? "Markdown editor did not accept" : "acknowledgement failed");
+        expect(open.value()).toBe(unsaved);
+        expect(transaction).toHaveBeenCalledTimes(fault === "transaction is a no-op" ? 1 : 2);
+      }
+      expect(fake.contents.get(note.path)).toBe(saved);
+      expect(process).not.toHaveBeenCalled();
+      expect(fake.modifyListeners.size).toBe(0);
+    },
+  );
+
   it.each(["synchronized", "awaiting-reload", "unsaved", "mode-switch"] as const)("guards a %s Reading pane while changing ordering", async (scenario) => {
     const fake = new FakeObsidian();
     fake.addFolder("Parent");
